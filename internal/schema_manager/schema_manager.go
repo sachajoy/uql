@@ -273,6 +273,100 @@ func main() {
         fmt.Println("SELECT validation successful!")
     }
 }
+
+func main() {
+    sm, err := NewManager("postgres") // or "mongodb"
+    if err != nil {
+        log.Fatalf("Failed to create schema manager: %v", err)
+    }
+
+    // Test CREATE TABLE
+    createTableQuery := UQLQuery{
+        Action: CREATE_TABLE,
+        Tablename: "users",
+        Attributes: []Attribute{
+            {
+                Name: "id",
+                Type: "INTEGER",
+                Constraints: []string{"primaryKey"},
+            },
+            {
+                Name: "name",
+                Type: "STRING",
+                Constraints: []string{"required"},
+            },
+            {
+                Name: "age",
+                Type: "INTEGER",
+                Constraints: []string{},
+            },
+        },
+        Conditions: map[string]string{
+            "database_type": "postgres",
+        },
+    }
+
+    fmt.Println("Testing CREATE TABLE operation...")
+    if err := sm.ValidateOperation(createTableQuery); err != nil {
+        log.Printf("CREATE TABLE validation failed: %v", err)
+    } else {
+        fmt.Println("CREATE TABLE validation successful!")
+    }
+
+    // Test INSERT
+    insertQuery := UQLQuery{
+        Action: INSERT,
+        Tablename: "users",
+        Attributes: []Attribute{
+            {Name: "id", Type: "INTEGER"},
+            {Name: "name", Type: "STRING"},
+            {Name: "age", Type: "INTEGER"},
+        },
+        Conditions: map[string]string{
+            "id": "1",
+            "name": "John Doe",
+            "age": "25",
+        },
+    }
+
+    fmt.Println("\nTesting INSERT operation...")
+    if err := sm.ValidateOperation(insertQuery); err != nil {
+        log.Printf("INSERT validation failed: %v", err)
+    } else {
+        fmt.Println("INSERT validation successful!")
+    }
+
+    // Test SELECT with modifiers
+    selectQuery := UQLQuery{
+        Action: SELECT,
+        Tablename: "users",
+        Attributes: []Attribute{
+            {Name: "name", Type: "STRING"},
+            {Name: "age", Type: "INTEGER"},
+        },
+        Modifiers: map[Operation]interface{}{
+            WHERE: "age > 20",
+            ORDER_BY: "age DESC",
+            LIMIT: 10,
+        },
+        Aggregates: []AggregateFunction{
+            {
+                Type: COUNT,
+                Field: "*",
+                Alias: "total_users",
+            },
+        },
+    }
+
+    fmt.Println("\nTesting SELECT operation...")
+    if err := sm.ValidateOperation(selectQuery); err != nil {
+        log.Printf("SELECT validation failed: %v", err)
+    } else {
+        fmt.Println("SELECT validation successful!")
+    }
+}
+
+
 //working code initial ends
 
 //prev code starts
@@ -598,94 +692,4 @@ func main() {
 //     "log"
 // )
 
-// func main() {
-//     sm, err := NewManager("postgres") // or "mongodb"
-//     if err != nil {
-//         log.Fatalf("Failed to create schema manager: %v", err)
-//     }
 
-//     // Test CREATE TABLE
-//     createTableQuery := UQLQuery{
-//         Action: CREATE_TABLE,
-//         Tablename: "users",
-//         Attributes: []Attribute{
-//             {
-//                 Name: "id",
-//                 Type: "INTEGER",
-//                 Constraints: []string{"primaryKey"},
-//             },
-//             {
-//                 Name: "name",
-//                 Type: "STRING",
-//                 Constraints: []string{"required"},
-//             },
-//             {
-//                 Name: "age",
-//                 Type: "INTEGER",
-//                 Constraints: []string{},
-//             },
-//         },
-//         Conditions: map[string]string{
-//             "database_type": "postgres",
-//         },
-//     }
-
-//     fmt.Println("Testing CREATE TABLE operation...")
-//     if err := sm.ValidateOperation(createTableQuery); err != nil {
-//         log.Printf("CREATE TABLE validation failed: %v", err)
-//     } else {
-//         fmt.Println("CREATE TABLE validation successful!")
-//     }
-
-//     // Test INSERT
-//     insertQuery := UQLQuery{
-//         Action: INSERT,
-//         Tablename: "users",
-//         Attributes: []Attribute{
-//             {Name: "id", Type: "INTEGER"},
-//             {Name: "name", Type: "STRING"},
-//             {Name: "age", Type: "INTEGER"},
-//         },
-//         Conditions: map[string]string{
-//             "id": "1",
-//             "name": "John Doe",
-//             "age": "25",
-//         },
-//     }
-
-//     fmt.Println("\nTesting INSERT operation...")
-//     if err := sm.ValidateOperation(insertQuery); err != nil {
-//         log.Printf("INSERT validation failed: %v", err)
-//     } else {
-//         fmt.Println("INSERT validation successful!")
-//     }
-
-//     // Test SELECT with modifiers
-//     selectQuery := UQLQuery{
-//         Action: SELECT,
-//         Tablename: "users",
-//         Attributes: []Attribute{
-//             {Name: "name", Type: "STRING"},
-//             {Name: "age", Type: "INTEGER"},
-//         },
-//         Modifiers: map[Operation]interface{}{
-//             WHERE: "age > 20",
-//             ORDER_BY: "age DESC",
-//             LIMIT: 10,
-//         },
-//         Aggregates: []AggregateFunction{
-//             {
-//                 Type: COUNT,
-//                 Field: "*",
-//                 Alias: "total_users",
-//             },
-//         },
-//     }
-
-//     fmt.Println("\nTesting SELECT operation...")
-//     if err := sm.ValidateOperation(selectQuery); err != nil {
-//         log.Printf("SELECT validation failed: %v", err)
-//     } else {
-//         fmt.Println("SELECT validation successful!")
-//     }
-// }
