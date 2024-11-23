@@ -236,14 +236,15 @@ func parseConditions(clause string) map[string]string {
 func main() {
 	createDBQuery := `CREATE DATABASE mydb WITH (encoding = "UTF8")`
 	createDBQuery_2 := `CREATE DATABASE mydb`
-	createDBQuery_3 := `CREATE COLLECTION users WITH (shardKey = "user_id", capped = "true", maxSize = "1048576")`
+	createDBQuery_3 := `CREATE COLLECTION accounts WITH (shardKey = "user_id", capped = "true", maxSize = "1048576")`
 	createTableQuery := `CREATE TABLE users @postgres (id INT primaryKey, name STRING) WITH (schema = "public")`
 	createTableQuery_2 :=
 
-		`CREATE TABLE users @mongodb (
+		`CREATE TABLE accounts @mongodb (
 			id STRING indexBy,
-			name STRING,
-			profile OBJECT
+			user_id INT UNIQUE,
+			platform STRING,
+			username STRING
 		) WITH (
 			collection = "users",
 			shardKey = "id",
