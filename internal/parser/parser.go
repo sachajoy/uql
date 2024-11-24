@@ -5,26 +5,13 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"uql/internal/types"
 )
 
-// Attribute struct represents a column or field with constraints.
-type Attribute struct {
-	Name        string   // The name of the attribute
-	Type        string   // The data type of the attribute
-	Constraints []string // A list of constraints (e.g., ["primaryKey", "unique"])
-}
-
-// UQLQuery struct represents the parsed query structure.
-type UQLQuery struct {
-	Action     string            // The type of operation: "create", "insert", "update", "select"
-	Attributes []Attribute       // The attributes involved in the operation
-	Tablename  string            // The table or collection targeted by the query
-	Conditions map[string]string // Additional metadata or "WITH" conditions
-	Values     []string          // Values for INSERT queries
-}
 
 // ParseUQL parses a UQL query string and returns a UQLQuery struct.
-func ParseUQL(query string) (*UQLQuery, error) {
+func ParseUQL(query string) (*types.UQLQuery, error) {
 	query = strings.TrimSpace(query)
 	queryUpper := strings.ToUpper(query)
 
@@ -43,8 +30,9 @@ func ParseUQL(query string) (*UQLQuery, error) {
 }
 
 // parseAttributes parses the attribute definitions inside parentheses.
-func parseAttributes(attributeStr string) ([]Attribute, error) {
-	attributes := []Attribute{}
+// parseAttributes parses the attribute definitions inside parentheses.
+func parseAttributes(attributeStr string) ([]types.Attribute, error) {
+	attributes := []types.Attribute{}
 	attributeParts := strings.Split(attributeStr, ",")
 
 	for _, part := range attributeParts {
@@ -62,7 +50,7 @@ func parseAttributes(attributeStr string) ([]Attribute, error) {
 		attrType := matches[2]
 		constraints := parseConstraints(matches[3])
 
-		attributes = append(attributes, Attribute{
+		attributes = append(attributes, types.Attribute{
 			Name:        name,
 			Type:        attrType,
 			Constraints: constraints,
@@ -71,6 +59,7 @@ func parseAttributes(attributeStr string) ([]Attribute, error) {
 
 	return attributes, nil
 }
+
 
 // parseConstraints parses constraints like "primaryKey" or "unique".
 func parseConstraints(constraintStr string) []string {
@@ -84,7 +73,7 @@ func parseConstraints(constraintStr string) []string {
 }
 
 // parseCreateTable parses a CREATE TABLE query and returns a UQLQuery struct.
-func parseCreateTable(query string) (*UQLQuery, error) {
+func parseCreateTable(query string) (*types.UQLQuery, error) {
 	regex := `(?i)CREATE TABLE\s+(\w+)\s+@(\w+)\s*\(([^)]+)\)\s*(?:WITH\s*\((.+)\))?`
 	re := regexp.MustCompile(regex)
 	matches := re.FindStringSubmatch(query)
@@ -111,7 +100,7 @@ func parseCreateTable(query string) (*UQLQuery, error) {
 	conditions := parseConditions(withClause)
 	conditions["database"] = dbType
 
-	return &UQLQuery{
+	return &types.UQLQuery{
 		Action:     "create",
 		Attributes: attributes,
 		Tablename:  tablename,
@@ -119,8 +108,9 @@ func parseCreateTable(query string) (*UQLQuery, error) {
 	}, nil
 }
 
+
 // parseCreateDBOrCollection parses a CREATE DATABASE or COLLECTION query.
-func parseCreateDBOrCollection(query string) (*UQLQuery, error) {
+func parseCreateDBOrCollection(query string) (*types.UQLQuery, error) {
 	regex := `(?i)CREATE\s+(DATABASE|COLLECTION)\s+(\w+)\s*(?:WITH\s*\((.+)\))?`
 	re := regexp.MustCompile(regex)
 	matches := re.FindStringSubmatch(query)
@@ -139,7 +129,7 @@ func parseCreateDBOrCollection(query string) (*UQLQuery, error) {
 	conditions := parseConditions(withClause)
 	conditions["type"] = dbOrCollection
 
-	return &UQLQuery{
+	return &types.UQLQuery{
 		Action:     "create-" + strings.ToLower(dbOrCollection),
 		Tablename:  name,
 		Conditions: conditions,
@@ -147,7 +137,7 @@ func parseCreateDBOrCollection(query string) (*UQLQuery, error) {
 }
 
 // parseSelect parses a SELECT query and returns a UQLQuery struct.
-func parseSelect(query string) (*UQLQuery, error) {
+func parseSelect(query string) (*types.UQLQuery, error) {
 	regex := `(?i)SELECT\s+(.+)\s+FROM\s+(\w+)\s*(?:WHERE\s+(.+))?`
 	re := regexp.MustCompile(regex)
 	matches := re.FindStringSubmatch(query)
@@ -164,15 +154,15 @@ func parseSelect(query string) (*UQLQuery, error) {
 		conditions = parseConditions(matches[3])
 	}
 
-	attributes := []Attribute{}
+	attributes := []types.Attribute{}
 	for _, col := range columns {
-		attributes = append(attributes, Attribute{
+		attributes = append(attributes, types.Attribute{
 			Name: strings.TrimSpace(col),
 			Type: "unknown", // Placeholder, as type info isn't part of SELECT
 		})
 	}
 
-	return &UQLQuery{
+	return &types.UQLQuery{
 		Action:     "select",
 		Attributes: attributes,
 		Tablename:  tablename,
@@ -181,7 +171,7 @@ func parseSelect(query string) (*UQLQuery, error) {
 }
 
 // parseInsert parses an INSERT query and returns a UQLQuery struct.
-func parseInsert(query string) (*UQLQuery, error) {
+func parseInsert(query string) (*types.UQLQuery, error) {
 	regex := `(?i)INSERT INTO\s+(\w+)\s*\(([^)]+)\)\s+VALUES\s*\(([^)]+)\)`
 	re := regexp.MustCompile(regex)
 	matches := re.FindStringSubmatch(query)
@@ -198,15 +188,15 @@ func parseInsert(query string) (*UQLQuery, error) {
 		return nil, fmt.Errorf("number of columns and values do not match")
 	}
 
-	attributes := []Attribute{}
+	attributes := []types.Attribute{}
 	for _, col := range columns {
-		attributes = append(attributes, Attribute{
+		attributes = append(attributes, types.Attribute{
 			Name: strings.TrimSpace(col),
 			Type: "unknown", // Placeholder, as type info isn't part of INSERT
 		})
 	}
 
-	return &UQLQuery{
+	return &types.UQLQuery{
 		Action:     "insert",
 		Attributes: attributes,
 		Tablename:  tablename,
@@ -234,46 +224,46 @@ func parseConditions(clause string) map[string]string {
 }
 
 // Example usage
-func main() {
-	createDBQuery := `CREATE DATABASE mydb WITH (encoding = "UTF8")`
-	createDBQuery_2 := `CREATE DATABASE mydb`
-	createDBQuery_3 := `CREATE COLLECTION accounts WITH (shardKey = "user_id", capped = "true", maxSize = "1048576")`
-	createTableQuery := `CREATE TABLE users @postgres (id INT primaryKey, name STRING) WITH (schema = "public")`
-	createTableQuery_2 :=
+// func main() {
+// 	createDBQuery := `CREATE DATABASE mydb WITH (encoding = "UTF8")`
+// 	createDBQuery_2 := `CREATE DATABASE mydb`
+// 	createDBQuery_3 := `CREATE COLLECTION accounts WITH (shardKey = "user_id", capped = "true", maxSize = "1048576")`
+// 	createTableQuery := `CREATE TABLE users @postgres (id INT primaryKey, name STRING) WITH (schema = "public")`
+// 	createTableQuery_2 :=
 
-		`CREATE TABLE accounts @mongodb (
-			id STRING indexBy,
-			user_id INT UNIQUE,
-			platform STRING,
-			username STRING
-		) WITH (
-			collection = "users",
-			shardKey = "id",
-			capped = "true",
-			maxSize = "1048576"
-		)`
+// 		`CREATE TABLE accounts @mongodb (
+// 			id STRING indexBy,
+// 			user_id INT UNIQUE,
+// 			platform STRING,
+// 			username STRING
+// 		) WITH (
+// 			collection = "users",
+// 			shardKey = "id",
+// 			capped = "true",
+// 			maxSize = "1048576"
+// 		)`
 
-	selectQuery := `SELECT id, name FROM users WHERE id = 1 AND name = 'John Doe'`
-	insertQuery := `INSERT INTO users (id, name) VALUES (1, 'John Doe')`
+// 	selectQuery := `SELECT id, name FROM users WHERE id = 1 AND name = 'John Doe'`
+// 	insertQuery := `INSERT INTO users (id, name) VALUES (1, 'John Doe')`
 
-	queries := []string{createDBQuery, createDBQuery_2, createDBQuery_3, createTableQuery, createTableQuery_2, selectQuery, insertQuery}
+// 	queries := []string{createDBQuery, createDBQuery_2, createDBQuery_3, createTableQuery, createTableQuery_2, selectQuery, insertQuery}
 
-	for _, query := range queries {
-		parsedQuery, err := ParseUQL(query)
-		if err != nil {
-			fmt.Printf("Error: %v\n", err)
-			continue
-		}
+// 	for _, query := range queries {
+// 		parsedQuery, err := ParseUQL(query)
+// 		if err != nil {
+// 			fmt.Printf("Error: %v\n", err)
+// 			continue
+// 		}
 
-		fmt.Printf("Parsed Query: %+v\n\n", parsedQuery)
+// 		fmt.Printf("Parsed Query: %+v\n\n", parsedQuery)
 
-		// Print the parsed query explicitly
-		printParsedQuery(parsedQuery)
-	}
-}
+// 		// Print the parsed query explicitly
+// 		printParsedQuery(parsedQuery)
+// 	}
+// }
 
 // Print the parsed query explicitly, including all fields
-func printParsedQuery(parsedQuery *UQLQuery) {
+func PrintParsedQuery(parsedQuery *types.UQLQuery) {
 	fmt.Printf("Action: %s\n", parsedQuery.Action)
 	fmt.Printf("Table Name: %s\n", parsedQuery.Tablename)
 
