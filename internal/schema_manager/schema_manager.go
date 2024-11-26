@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-    "strings"
+	"strings"
 	"sync"
 	"uql/internal/types"
 )
@@ -35,44 +35,48 @@ func NewManager(dbType string) (*Manager, error) {
 	return mgr, nil
 }
 
-// ValidateAndUpdateSchema validates a UQL query and updates the schema if needed
-func (m *Manager) ValidateAndUpdateSchema(query *types.UQLQuery) error {
-	if err := m.ValidateOperation(query); err != nil {
-		return fmt.Errorf("invalid query: %v", err)
+// ValidateAndUpdateSchema validates a UQL query and updates the schema if needed.
+// It always returns the query object, even in case of an error, for further processing.
+func (m *Manager) ValidateAndUpdateSchema(query *types.UQLQuery) (*types.UQLQuery, error) {
+	validatedQuery, err := m.ValidateOperation(query)
+	if err != nil {
+		// Return the query object alongside the error
+		return validatedQuery, fmt.Errorf("query validation failed: %v", err)
 	}
 
-	if query.Action == types.ActionCreate {
+	if validatedQuery.Action == types.ActionCreate {
 		// Update schema for CREATE TABLE queries
 		m.mu.Lock()
-		m.schemas[query.Tablename] = query.Attributes
+		m.schemas[validatedQuery.Tablename] = validatedQuery.Attributes
 		m.mu.Unlock()
 
 		if err := m.saveMetadata(); err != nil {
-			return fmt.Errorf("error saving metadata: %v", err)
+			return validatedQuery, fmt.Errorf("error saving metadata: %v", err)
 		}
 	}
 
-	return query
+	return validatedQuery, nil
 }
 
-// ValidateOperation validates a UQL query
-func (m *Manager) ValidateOperation(query *types.UQLQuery) error {
+// ValidateOperation validates a UQL query and returns it if valid.
+func (m *Manager) ValidateOperation(query *types.UQLQuery) (*types.UQLQuery, error) {
 	switch query.Action {
 	case types.ActionCreate:
-		return m.validateCreate(query)
+		return query, m.validateCreate(query)
 	case types.ActionCreateDatabase:
-		return m.validateCreateDatabase(query)
+		return query, m.validateCreateDatabase(query)
 	case types.ActionCreateCollection:
-		return m.validateCreateCollection(query)
+		return query, m.validateCreateCollection(query)
 	case types.ActionInsert:
-		return m.validateInsert(query)
+		return query, m.validateInsert(query)
 	case types.ActionSelect:
-		return m.validateSelect(query)
+		return query, m.validateSelect(query)
 	default:
-		return fmt.Errorf("unsupported operation: %s", query.Action)
+		return query, fmt.Errorf("unsupported operation: %s", query.Action)
 	}
 }
 
+// validateCreate validates CREATE TABLE queries
 func (m *Manager) validateCreate(query *types.UQLQuery) error {
 	if query.Tablename == "" {
 		return fmt.Errorf("table name is required")
@@ -98,23 +102,26 @@ func (m *Manager) validateCreate(query *types.UQLQuery) error {
 		}
 	}
 
-	return query
+	return nil
 }
 
+// validateCreateDatabase validates CREATE DATABASE queries
 func (m *Manager) validateCreateDatabase(query *types.UQLQuery) error {
 	if query.Tablename == "" {
 		return fmt.Errorf("database name is required")
 	}
-	return query
+	return nil
 }
 
+// validateCreateCollection validates CREATE COLLECTION queries
 func (m *Manager) validateCreateCollection(query *types.UQLQuery) error {
 	if query.Tablename == "" {
 		return fmt.Errorf("collection name is required")
 	}
-	return query
+	return nil
 }
 
+// validateInsert validates INSERT queries
 func (m *Manager) validateInsert(query *types.UQLQuery) error {
 	if query.Tablename == "" {
 		return fmt.Errorf("table name is required")
@@ -148,9 +155,10 @@ func (m *Manager) validateInsert(query *types.UQLQuery) error {
 		}
 	}
 
-	return query
+	return nil
 }
 
+// validateSelect validates SELECT queries
 func (m *Manager) validateSelect(query *types.UQLQuery) error {
 	if query.Tablename == "" {
 		return fmt.Errorf("table name is required")
@@ -171,10 +179,10 @@ func (m *Manager) validateSelect(query *types.UQLQuery) error {
 		}
 	}
 
-	return query
+	return nil
 }
 
-// Load metadata from the metadata.json file
+// loadMetadata loads metadata from the metadata.json file
 func (m *Manager) loadMetadata() error {
 	file, err := os.Open("metadata.json")
 	if err != nil {
@@ -195,7 +203,7 @@ func (m *Manager) loadMetadata() error {
 	return nil
 }
 
-// Save metadata to the metadata.json file
+// saveMetadata saves metadata to the metadata.json file
 func (m *Manager) saveMetadata() error {
 	file, err := os.Create("metadata.json")
 	if err != nil {
@@ -213,7 +221,7 @@ func (m *Manager) saveMetadata() error {
 	return nil
 }
 
-// Helper functions
+// Helper Functions
 
 func findAttribute(schema []types.Attribute, name string) *types.Attribute {
 	for _, attr := range schema {
