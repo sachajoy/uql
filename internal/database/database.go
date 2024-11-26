@@ -6,6 +6,8 @@ import (
 	"log"
 	"os"
 	"time"
+	"path/filepath"
+
 
 	"github.com/joho/godotenv"
 	"github.com/jackc/pgx/v4/pgxpool"
@@ -20,7 +22,12 @@ var (
 
 func init() {
 	// Load environment variables from .env file
-	err := godotenv.Load()
+	absPath, err := filepath.Abs("../../.env")
+	if err != nil {
+		log.Fatalf("Error finding absolute path for .env file: %v", err)
+	}
+
+	err = godotenv.Load(absPath)
 	if err != nil {
 		log.Fatalf("Error loading .env file: %v", err)
 	}

@@ -16,13 +16,13 @@ func main() {
 	database.ConnectPostgres()
 
 	// Connect to MongoDB
-	database.ConnectMongoDB()
+	// database.ConnectMongoDB()
 
 	fmt.Println("Database connections initialized successfully.")
 
 	// Step 2: Define Example Queries to Execute
 	// createDatabase := `CREATE DATABASE mydb`
-	createTableQuery := `CREATE TABLE users @postgres (id INT primary key, name VARCHAR) WITH (schema = "public")`
+	createTableQuery := `CREATE TABLE test @postgres (id INT primary key, name VARCHAR) WITH (schema = "public")`
 	insertQuery := `INSERT INTO users (id, name) VALUES (1, 'John Doe')`
 	selectQuery := `SELECT id, name FROM users WHERE id = 1`
 
