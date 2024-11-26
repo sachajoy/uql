@@ -3,183 +3,232 @@
 package schema_manager
 
 import (
-    "fmt"
-    "strings"
-    "sync"
-    "uql/internal/types"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"uql/internal/types"
 )
 
+// Manager holds the schema and provides functions to manage schema metadata
 type Manager struct {
-    dbType  string
-    mu      sync.RWMutex
-    schemas map[string][]types.Attribute
+	dbType  string
+	mu      sync.RWMutex
+	schemas map[string][]types.Attribute
 }
 
 // NewManager creates a new schema manager instance
 func NewManager(dbType string) (*Manager, error) {
-    if dbType != types.DBTypePostgres && dbType != types.DBTypeMongoDB {
-        return nil, fmt.Errorf("unsupported database type: %s", dbType)
-    }
+	if dbType != types.DBTypePostgres && dbType != types.DBTypeMongoDB {
+		return nil, fmt.Errorf("unsupported database type: %s", dbType)
+	}
 
-    return &Manager{
-        dbType:  dbType,
-        schemas: make(map[string][]types.Attribute),
-    }, nil
+	mgr := &Manager{
+		dbType:  dbType,
+		schemas: make(map[string][]types.Attribute),
+	}
+
+	// Load schemas from metadata.json on initialization
+	if err := mgr.loadMetadata(); err != nil {
+		return nil, err
+	}
+
+	return mgr, nil
 }
 
 // ValidateOperation validates a UQL query
 func (m *Manager) ValidateOperation(query *types.UQLQuery) error {
-    switch query.Action {
-    case types.ActionCreate:
-        return m.validateCreate(query)
-    case types.ActionCreateDatabase:
-        return m.validateCreateDatabase(query)
-    case types.ActionCreateCollection:
-        return m.validateCreateCollection(query)
-    case types.ActionInsert:
-        return m.validateInsert(query)
-    case types.ActionSelect:
-        return m.validateSelect(query)
-    default:
-        return fmt.Errorf("unsupported operation: %s", query.Action)
-    }
+	switch query.Action {
+	case types.ActionCreate:
+		return m.validateCreate(query)
+	case types.ActionCreateDatabase:
+		return m.validateCreateDatabase(query)
+	case types.ActionCreateCollection:
+		return m.validateCreateCollection(query)
+	case types.ActionInsert:
+		return m.validateInsert(query)
+	case types.ActionSelect:
+		return m.validateSelect(query)
+	default:
+		return fmt.Errorf("unsupported operation: %s", query.Action)
+	}
 }
 
 func (m *Manager) validateCreate(query *types.UQLQuery) error {
-    if query.Tablename == "" {
-        return fmt.Errorf("table name is required")
-    }
+	if query.Tablename == "" {
+		return fmt.Errorf("table name is required")
+	}
 
-    if len(query.Attributes) == 0 {
-        return fmt.Errorf("at least one attribute is required")
-    }
+	if len(query.Attributes) == 0 {
+		return fmt.Errorf("at least one attribute is required")
+	}
 
-    // Validate data types and constraints based on database type
-    dbType := query.Conditions["database"]
-    for _, attr := range query.Attributes {
-        // Validate data type
-        if !types.ValidDataTypes[attr.Type] {
-            return fmt.Errorf("invalid data type %s for attribute %s", attr.Type, attr.Name)
-        }
+	// Validate data types and constraints based on database type
+	dbType := query.Conditions["database"]
+	for _, attr := range query.Attributes {
+		// Validate data type
+		if !types.ValidDataTypes[attr.Type] {
+			return fmt.Errorf("invalid data type %s for attribute %s", attr.Type, attr.Name)
+		}
 
-        // Validate constraints
-        for _, constraint := range attr.Constraints {
-            if !types.ValidConstraints[dbType][constraint] {
-                return fmt.Errorf("constraint %s not supported for %s", constraint, dbType)
-            }
-        }
-    }
+		// Validate constraints
+		for _, constraint := range attr.Constraints {
+			if !types.ValidConstraints[dbType][constraint] {
+				return fmt.Errorf("constraint %s not supported for %s", constraint, dbType)
+			}
+		}
+	}
 
-    // Store schema
-    m.mu.Lock()
-    m.schemas[query.Tablename] = query.Attributes
-    m.mu.Unlock()
+	// Store schema in memory and write it to metadata.json
+	m.mu.Lock()
+	m.schemas[query.Tablename] = query.Attributes
+	m.mu.Unlock()
 
-    return nil
+	return m.saveMetadata()
 }
 
 func (m *Manager) validateCreateDatabase(query *types.UQLQuery) error {
-    if query.Tablename == "" {
-        return fmt.Errorf("database name is required")
-    }
-    return nil
+	if query.Tablename == "" {
+		return fmt.Errorf("database name is required")
+	}
+	return nil
 }
 
 func (m *Manager) validateCreateCollection(query *types.UQLQuery) error {
-    if query.Tablename == "" {
-        return fmt.Errorf("collection name is required")
-    }
-    return nil
+	if query.Tablename == "" {
+		return fmt.Errorf("collection name is required")
+	}
+	return nil
 }
 
 func (m *Manager) validateInsert(query *types.UQLQuery) error {
-    if query.Tablename == "" {
-        return fmt.Errorf("table name is required")
-    }
+	if query.Tablename == "" {
+		return fmt.Errorf("table name is required")
+	}
 
-    m.mu.RLock()
-    schema, exists := m.schemas[query.Tablename]
-    m.mu.RUnlock()
+	m.mu.RLock()
+	schema, exists := m.schemas[query.Tablename]
+	m.mu.RUnlock()
 
-    if !exists {
-        return fmt.Errorf("table %s does not exist", query.Tablename)
-    }
+	if !exists {
+		return fmt.Errorf("table %s does not exist", query.Tablename)
+	}
 
-    if len(query.Attributes) != len(schema) {
-        return fmt.Errorf("attribute count mismatch: expected %d, got %d", len(schema), len(query.Attributes))
-    }
+	if len(query.Attributes) != len(schema) {
+		return fmt.Errorf("attribute count mismatch: expected %d, got %d", len(schema), len(query.Attributes))
+	}
 
-    if len(query.Values) != len(query.Attributes) {
-        return fmt.Errorf("value count mismatch: expected %d, got %d", len(query.Attributes), len(query.Values))
-    }
+	if len(query.Values) != len(query.Attributes) {
+		return fmt.Errorf("value count mismatch: expected %d, got %d", len(query.Attributes), len(query.Values))
+	}
 
-    // Validate each attribute's type matches the schema
-    for i, attr := range query.Attributes {
-        schemaAttr := findAttribute(schema, attr.Name)
-        if schemaAttr == nil {
-            return fmt.Errorf("attribute %s not found in schema", attr.Name)
-        }
-        
-        if err := validateValueType(query.Values[i], schemaAttr.Type); err != nil {
-            return fmt.Errorf("invalid value for %s: %v", attr.Name, err)
-        }
-    }
+	// Validate each attribute's type matches the schema
+	for i, attr := range query.Attributes {
+		schemaAttr := findAttribute(schema, attr.Name)
+		if schemaAttr == nil {
+			return fmt.Errorf("attribute %s not found in schema", attr.Name)
+		}
 
-    return nil
+		if err := validateValueType(query.Values[i], schemaAttr.Type); err != nil {
+			return fmt.Errorf("invalid value for %s: %v", attr.Name, err)
+		}
+	}
+
+	return nil
 }
 
 func (m *Manager) validateSelect(query *types.UQLQuery) error {
-    if query.Tablename == "" {
-        return fmt.Errorf("table name is required")
-    }
+	if query.Tablename == "" {
+		return fmt.Errorf("table name is required")
+	}
 
-    m.mu.RLock()
-    schema, exists := m.schemas[query.Tablename]
-    m.mu.RUnlock()
+	m.mu.RLock()
+	schema, exists := m.schemas[query.Tablename]
+	m.mu.RUnlock()
 
-    if !exists {
-        return fmt.Errorf("table %s does not exist", query.Tablename)
-    }
+	if !exists {
+		return fmt.Errorf("table %s does not exist", query.Tablename)
+	}
 
-    // Validate that all requested attributes exist in the schema
-    for _, attr := range query.Attributes {
-        if !attributeExists(schema, attr.Name) {
-            return fmt.Errorf("attribute %s does not exist in table %s", attr.Name, query.Tablename)
-        }
-    }
+	// Validate that all requested attributes exist in the schema
+	for _, attr := range query.Attributes {
+		if !attributeExists(schema, attr.Name) {
+			return fmt.Errorf("attribute %s does not exist in table %s", attr.Name, query.Tablename)
+		}
+	}
 
-    return nil
+	return nil
 }
 
 // Helper functions
 
 func findAttribute(schema []types.Attribute, name string) *types.Attribute {
-    for _, attr := range schema {
-        if attr.Name == name {
-            return &attr
-        }
-    }
-    return nil
+	for _, attr := range schema {
+		if attr.Name == name {
+			return &attr
+		}
+	}
+	return nil
 }
 
 func attributeExists(schema []types.Attribute, name string) bool {
-    return findAttribute(schema, name) != nil
+	return findAttribute(schema, name) != nil
 }
 
 func validateValueType(value string, expectedType string) error {
-    // Basic type validation - can be expanded based on needs
-    switch expectedType {
-    case types.DataTypeInteger:
-        if !strings.Contains(value, "'") && !strings.Contains(value, "\"") {
-            return nil
-        }
-        return fmt.Errorf("expected integer, got string")
-    case types.DataTypeString:
-        if (strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) ||
-           (strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) {
-            return nil
-        }
-        return fmt.Errorf("expected string literal")
-    }
-    return nil
+	// Basic type validation - can be expanded based on needs
+	switch expectedType {
+	case types.DataTypeInteger:
+		if !strings.Contains(value, "'") && !strings.Contains(value, "\"") {
+			return nil
+		}
+		return fmt.Errorf("expected integer, got string")
+	case types.DataTypeString:
+		if (strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) ||
+			(strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) {
+			return nil
+		}
+		return fmt.Errorf("expected string literal")
+	}
+	return nil
+}
+
+// Load metadata from the metadata.json file
+func (m *Manager) loadMetadata() error {
+	file, err := os.Open("metadata.json")
+	if err != nil {
+		if os.IsNotExist(err) {
+			// File does not exist, initialize empty schema map
+			return nil
+		}
+		return fmt.Errorf("error opening metadata.json: %v", err)
+	}
+	defer file.Close()
+
+	decoder := json.NewDecoder(file)
+	err = decoder.Decode(&m.schemas)
+	if err != nil {
+		return fmt.Errorf("error decoding metadata.json: %v", err)
+	}
+
+	return nil
+}
+
+// Save metadata to the metadata.json file
+func (m *Manager) saveMetadata() error {
+	file, err := os.Create("metadata.json")
+	if err != nil {
+		return fmt.Errorf("error creating metadata.json: %v", err)
+	}
+	defer file.Close()
+
+	encoder := json.NewEncoder(file)
+	encoder.SetIndent("", "  ")
+	err = encoder.Encode(m.schemas)
+	if err != nil {
+		return fmt.Errorf("error encoding metadata to metadata.json: %v", err)
+	}
+
+	return nil
 }
