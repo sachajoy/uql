@@ -2,6 +2,8 @@
 
 package types
 
+import "strings"
+
 // Attribute represents a column/field definition with constraints
 type Attribute struct {
     Name        string   `json:"name"`
@@ -9,25 +11,32 @@ type Attribute struct {
     Constraints []string `json:"constraints"`
 }
 
+// TableConstraint represents table-level constraints like PRIMARY KEY
+type TableConstraint struct {
+    Type    string   `json:"type"`    // Constraint type (e.g., PRIMARY KEY, FOREIGN KEY)
+    Columns []string `json:"columns"` // Columns involved in the constraint
+}
+
 // UQLQuery represents the parsed query structure used across all components
 type UQLQuery struct {
-    Action     string            `json:"action"`      // create, create-database, create-collection, insert, select
-    Attributes []Attribute       `json:"attributes"`
-    Tablename  string           `json:"tablename"`
-    Conditions map[string]string `json:"conditions"`  // Includes database type, WHERE conditions, etc.
-    Values     []string         `json:"values"`
+    Action          string            `json:"action"`          // create, create-database, create-collection, insert, select
+    Attributes      []Attribute       `json:"attributes"`      // Column-level attributes
+    Tablename       string            `json:"tablename"`       // Table or collection name
+    Conditions      map[string]string `json:"conditions"`      // Additional conditions (e.g., WHERE, schema)
+    Values          []string          `json:"values"`          // Values for INSERT operations
+    TableConstraints []TableConstraint `json:"tableConstraints"` // Table-level constraints like PRIMARY KEY
 }
 
 // Common operation constants used across components
 const (
     // Action types
-    ActionCreate          = "create"
-    ActionCreateDatabase  = "create-database"
+    ActionCreate           = "create"
+    ActionCreateDatabase   = "create-database"
     ActionCreateCollection = "create-collection"
-    ActionInsert          = "insert"
-    ActionSelect          = "select"
-    ActionUpdate          = "update"
-    ActionDelete          = "delete"
+    ActionInsert           = "insert"
+    ActionSelect           = "select"
+    ActionUpdate           = "update"
+    ActionDelete           = "delete"
 
     // Database types
     DBTypePostgres = "postgres"
@@ -42,7 +51,7 @@ const (
     DataTypeArray   = "ARRAY"
 
     // Common constraints
-    ConstraintPrimaryKey = "primaryKey"
+    ConstraintPrimaryKey = "primary key"
     ConstraintUnique     = "unique"
     ConstraintRequired   = "required"
     ConstraintIndex      = "index"
@@ -51,7 +60,8 @@ const (
 // ValidDataTypes contains all supported data types
 var ValidDataTypes = map[string]bool{
     DataTypeString:  true,
-    DataTypeInteger: true,
+    DataTypeInteger: true, // INTEGER
+    "INT":           true, // Alias for INTEGER
     DataTypeFloat:   true,
     DataTypeBoolean: true,
     DataTypeObject:  true,
@@ -63,6 +73,7 @@ var TypeMappings = map[string]map[string]string{
     DBTypePostgres: {
         DataTypeString:  "VARCHAR",
         DataTypeInteger: "INTEGER",
+        "INT":           "INTEGER", // Alias for INT in PostgreSQL
         DataTypeFloat:   "NUMERIC",
         DataTypeBoolean: "BOOLEAN",
         DataTypeObject:  "JSONB",
@@ -71,6 +82,7 @@ var TypeMappings = map[string]map[string]string{
     DBTypeMongoDB: {
         DataTypeString:  "String",
         DataTypeInteger: "Number",
+        "INT":           "Number", // Alias for INT in MongoDB
         DataTypeFloat:   "Number",
         DataTypeBoolean: "Boolean",
         DataTypeObject:  "Object",
@@ -84,13 +96,35 @@ var ValidConstraints = map[string]map[string]bool{
         ConstraintPrimaryKey: true,
         ConstraintUnique:     true,
         ConstraintRequired:   true,
-        "check":             true,
-        "references":        true,
+        "check":              true,
+        "references":         true,
     },
     DBTypeMongoDB: {
         ConstraintRequired: true,
         ConstraintUnique:   true,
         ConstraintIndex:    true,
-        "validator":       true,
+        "validator":        true,
     },
+}
+
+// ConstraintMappings provides the proper constraint format for each database type
+var ConstraintMappings = map[string]map[string]string{
+    DBTypePostgres: {
+        "primary key": "PRIMARY KEY", // Normalize to PostgreSQL format
+        "unique":      "UNIQUE",
+        "not null":    "NOT NULL",
+        "check":       "CHECK",
+        "references":  "REFERENCES",
+    },
+    DBTypeMongoDB: {
+        "required": "required",
+        "unique":   "unique",
+        "index":    "index",
+        "validator": "validator",
+    },
+}
+
+// normalizeConstraint normalizes a constraint for consistent validation and mapping
+func normalizeConstraint(constraint string) string {
+    return strings.TrimSpace(strings.ToLower(constraint))
 }
