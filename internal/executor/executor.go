@@ -128,6 +128,7 @@ func executeCreateCollectionMongo(query *types.UQLQuery) error {
 
 // PostgreSQL-specific insert function
 func executeInsertPostgres(query *types.UQLQuery) error {
+	fmt.Printf("Inserting data into table '%s'\n", query.Tablename);
 	queryStr := fmt.Sprintf("INSERT INTO %s (", query.Tablename)
 	columns := []string{}
 	values := []interface{}{}
