@@ -52,7 +52,7 @@ func (m *Manager) ValidateAndUpdateSchema(query *types.UQLQuery) error {
 		}
 	}
 
-	return nil
+	return query
 }
 
 // ValidateOperation validates a UQL query
@@ -98,21 +98,21 @@ func (m *Manager) validateCreate(query *types.UQLQuery) error {
 		}
 	}
 
-	return nil
+	return query
 }
 
 func (m *Manager) validateCreateDatabase(query *types.UQLQuery) error {
 	if query.Tablename == "" {
 		return fmt.Errorf("database name is required")
 	}
-	return nil
+	return query
 }
 
 func (m *Manager) validateCreateCollection(query *types.UQLQuery) error {
 	if query.Tablename == "" {
 		return fmt.Errorf("collection name is required")
 	}
-	return nil
+	return query
 }
 
 func (m *Manager) validateInsert(query *types.UQLQuery) error {
@@ -148,7 +148,7 @@ func (m *Manager) validateInsert(query *types.UQLQuery) error {
 		}
 	}
 
-	return nil
+	return query
 }
 
 func (m *Manager) validateSelect(query *types.UQLQuery) error {
@@ -171,7 +171,7 @@ func (m *Manager) validateSelect(query *types.UQLQuery) error {
 		}
 	}
 
-	return nil
+	return query
 }
 
 // Load metadata from the metadata.json file
