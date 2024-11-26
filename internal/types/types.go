@@ -43,7 +43,7 @@ const (
     DBTypeMongoDB  = "mongodb"
 
     // Data types
-    DataTypeString  = "STRING"
+    DataTypeString  = "VARCHAR"
     DataTypeInteger = "INTEGER"
     DataTypeFloat   = "FLOAT"
     DataTypeBoolean = "BOOLEAN"
@@ -51,7 +51,7 @@ const (
     DataTypeArray   = "ARRAY"
 
     // Common constraints
-    ConstraintPrimaryKey = "primary key"
+    ConstraintPrimaryKey = "primaryKey"
     ConstraintUnique     = "unique"
     ConstraintRequired   = "required"
     ConstraintIndex      = "index"
@@ -72,7 +72,7 @@ var ValidDataTypes = map[string]bool{
 var TypeMappings = map[string]map[string]string{
     DBTypePostgres: {
         DataTypeString:  "VARCHAR",
-        DataTypeInteger: "INTEGER",
+        DataTypeInteger: "INT",
         "INT":           "INTEGER", // Alias for INT in PostgreSQL
         DataTypeFloat:   "NUMERIC",
         DataTypeBoolean: "BOOLEAN",
@@ -82,7 +82,6 @@ var TypeMappings = map[string]map[string]string{
     DBTypeMongoDB: {
         DataTypeString:  "String",
         DataTypeInteger: "Number",
-        "INT":           "Number", // Alias for INT in MongoDB
         DataTypeFloat:   "Number",
         DataTypeBoolean: "Boolean",
         DataTypeObject:  "Object",
@@ -110,9 +109,9 @@ var ValidConstraints = map[string]map[string]bool{
 // ConstraintMappings provides the proper constraint format for each database type
 var ConstraintMappings = map[string]map[string]string{
     DBTypePostgres: {
-        "primary key": "PRIMARY KEY", // Normalize to PostgreSQL format
+        "primaryKey": "PRIMARY KEY", // Normalize to PostgreSQL format
         "unique":      "UNIQUE",
-        "not null":    "NOT NULL",
+        "notNull":    "NOT NULL",
         "check":       "CHECK",
         "references":  "REFERENCES",
     },
