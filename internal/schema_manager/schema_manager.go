@@ -1,12 +1,10 @@
-// internal/schema_manager/schema_manager.go
-
 package schema_manager
 
 import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
+    "strings"
 	"sync"
 	"uql/internal/types"
 )
@@ -35,6 +33,26 @@ func NewManager(dbType string) (*Manager, error) {
 	}
 
 	return mgr, nil
+}
+
+// ValidateAndUpdateSchema validates a UQL query and updates the schema if needed
+func (m *Manager) ValidateAndUpdateSchema(query *types.UQLQuery) error {
+	if err := m.ValidateOperation(query); err != nil {
+		return fmt.Errorf("invalid query: %v", err)
+	}
+
+	if query.Action == types.ActionCreate {
+		// Update schema for CREATE TABLE queries
+		m.mu.Lock()
+		m.schemas[query.Tablename] = query.Attributes
+		m.mu.Unlock()
+
+		if err := m.saveMetadata(); err != nil {
+			return fmt.Errorf("error saving metadata: %v", err)
+		}
+	}
+
+	return nil
 }
 
 // ValidateOperation validates a UQL query
@@ -80,12 +98,7 @@ func (m *Manager) validateCreate(query *types.UQLQuery) error {
 		}
 	}
 
-	// Store schema in memory and write it to metadata.json
-	m.mu.Lock()
-	m.schemas[query.Tablename] = query.Attributes
-	m.mu.Unlock()
-
-	return m.saveMetadata()
+	return nil
 }
 
 func (m *Manager) validateCreateDatabase(query *types.UQLQuery) error {
@@ -161,39 +174,6 @@ func (m *Manager) validateSelect(query *types.UQLQuery) error {
 	return nil
 }
 
-// Helper functions
-
-func findAttribute(schema []types.Attribute, name string) *types.Attribute {
-	for _, attr := range schema {
-		if attr.Name == name {
-			return &attr
-		}
-	}
-	return nil
-}
-
-func attributeExists(schema []types.Attribute, name string) bool {
-	return findAttribute(schema, name) != nil
-}
-
-func validateValueType(value string, expectedType string) error {
-	// Basic type validation - can be expanded based on needs
-	switch expectedType {
-	case types.DataTypeInteger:
-		if !strings.Contains(value, "'") && !strings.Contains(value, "\"") {
-			return nil
-		}
-		return fmt.Errorf("expected integer, got string")
-	case types.DataTypeString:
-		if (strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) ||
-			(strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) {
-			return nil
-		}
-		return fmt.Errorf("expected string literal")
-	}
-	return nil
-}
-
 // Load metadata from the metadata.json file
 func (m *Manager) loadMetadata() error {
 	file, err := os.Open("metadata.json")
@@ -230,5 +210,38 @@ func (m *Manager) saveMetadata() error {
 		return fmt.Errorf("error encoding metadata to metadata.json: %v", err)
 	}
 
+	return nil
+}
+
+// Helper functions
+
+func findAttribute(schema []types.Attribute, name string) *types.Attribute {
+	for _, attr := range schema {
+		if attr.Name == name {
+			return &attr
+		}
+	}
+	return nil
+}
+
+func attributeExists(schema []types.Attribute, name string) bool {
+	return findAttribute(schema, name) != nil
+}
+
+func validateValueType(value string, expectedType string) error {
+	// Basic type validation - can be expanded based on needs
+	switch expectedType {
+	case types.DataTypeInteger:
+		if !strings.Contains(value, "'") && !strings.Contains(value, "\"") {
+			return nil
+		}
+		return fmt.Errorf("expected integer, got string")
+	case types.DataTypeString:
+		if (strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) ||
+			(strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) {
+			return nil
+		}
+		return fmt.Errorf("expected string literal")
+	}
 	return nil
 }
