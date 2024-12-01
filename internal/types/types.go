@@ -11,6 +11,12 @@ type Attribute struct {
     Constraints []string `json:"constraints"`
 }
 
+type TableMetadata struct {
+    Name string `json:"name"`
+    Attributes []Attribute `json:"attributes"`
+    Metadata map[string]string `json:"metadata"`
+}
+
 // TableConstraint represents table-level constraints like PRIMARY KEY
 type TableConstraint struct {
     Type    string   `json:"type"`    // Constraint type (e.g., PRIMARY KEY, FOREIGN KEY)

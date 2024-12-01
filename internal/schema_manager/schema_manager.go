@@ -18,6 +18,9 @@ type Manager struct {
 
 // NewManager creates a new schema manager instance
 func NewManager(dbType string) (*Manager, error) {
+	// TODO: Make it independent of the database type
+	// Currently, the schema manager is tightly coupled with the database type
+	// and only supports the ones defined with one of the constants in types package.
 	if dbType != types.DBTypePostgres && dbType != types.DBTypeMongoDB {
 		return nil, fmt.Errorf("unsupported database type: %s", dbType)
 	}
