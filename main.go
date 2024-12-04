@@ -8,9 +8,11 @@ import (
 	"uql/internal/executor"
 	"uql/internal/parser"
 	"uql/internal/schema_manager"
+	"uql/internal/database"
 )
 
 func main() {
+	database.ConnectPostgres()
 	fmt.Println("Welcome to the UQL Command-Line Tool!")
 	fmt.Println("Enter your UQL query or type 'exit' to quit.")
 
@@ -44,7 +46,7 @@ func main() {
 
 		//	Validate and update schema using the schema manager
 		parsedQuery, err = schemaMgr.ValidateAndUpdateSchema(parsedQuery)
-		fmt.Printf("%s", parsedQuery)
+		// fmt.Printf("%s", parsedQuery)
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
 			continue

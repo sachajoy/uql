@@ -8,7 +8,10 @@ require (
 	go.mongodb.org/mongo-driver v1.11.4 // Replace with the actual version fetched
 )
 
-require github.com/stretchr/testify v1.7.0
+require (
+	github.com/olekukonko/tablewriter v0.0.5
+	github.com/stretchr/testify v1.7.0
+)
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
@@ -22,6 +25,7 @@ require (
 	github.com/jackc/pgtype v1.11.0 // indirect
 	github.com/jackc/puddle v1.2.1 // indirect
 	github.com/klauspost/compress v1.13.6 // indirect
+	github.com/mattn/go-runewidth v0.0.9 // indirect
 	github.com/montanaflynn/stats v0.0.0-20171201202039-1bf9dbcd8cbe // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/pmezard/go-difflib v1.0.0 // indirect

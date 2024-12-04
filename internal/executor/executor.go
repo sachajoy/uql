@@ -3,12 +3,17 @@ package executor
 import (
 	"context"
 	"fmt"
-	"log"
+	"os"
+
+	// "log"
 	"strings"
 	"uql/internal/database"
 	"uql/internal/types"
 
+	"github.com/jackc/pgx/v4"
+	"github.com/olekukonko/tablewriter"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 // ExecuteQuery executes a UQLQuery using the appropriate database client.
@@ -74,6 +79,7 @@ func executeInsert(query *types.UQLQuery) error {
 
 // executeSelect handles SELECT actions for both SQL and NoSQL databases.
 func executeSelect(query *types.UQLQuery) error {
+	// fmt.Printf("%s", query)
 	switch query.Conditions["database"] {
 	case "postgres":
 		return executeSelectPostgres(query)
@@ -184,19 +190,29 @@ func executeInsertMongo(query *types.UQLQuery) error {
 }
 
 // PostgreSQL-specific select function
+
+
+// PostgreSQL-specific select function
+
+
+// PostgreSQL-specific select function
 func executeSelectPostgres(query *types.UQLQuery) error {
 	queryStr := fmt.Sprintf("SELECT %s FROM %s", strings.Join(getAttributeNames(query.Attributes), ", "), query.Tablename)
 
 	if len(query.Conditions) > 0 {
 		clauses := []string{}
 		for k, v := range query.Conditions {
-			clauses = append(clauses, fmt.Sprintf("%s = '%s'", k, v))
+			if k != "database" && k != "connection" {
+				clauses = append(clauses, fmt.Sprintf("%s = '%s'", k, v))
+			}
 		}
-		queryStr += " WHERE " + strings.Join(clauses, " AND ")
+		if len(clauses) > 0 {
+			queryStr += " WHERE " + strings.Join(clauses, " AND ")
+		}
 	}
 
 	// Print the constructed query
-	// fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
+	fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
 
 	rows, err := database.PostgresDB.Query(context.Background(), queryStr)
 	if err != nil {
@@ -204,9 +220,9 @@ func executeSelectPostgres(query *types.UQLQuery) error {
 	}
 	defer rows.Close()
 
-	for rows.Next() {
-		// Print retrieved data or handle it as needed
-		log.Println("Data retrieved from PostgreSQL")
+	err = printPostgresRows(rows)
+	if err != nil {
+		return fmt.Errorf("error printing PostgreSQL rows: %v", err)
 	}
 
 	return nil
@@ -230,13 +246,103 @@ func executeSelectMongo(query *types.UQLQuery) error {
 	}
 	defer cur.Close(context.Background())
 
-	for cur.Next(context.Background()) {
-		// Print retrieved data or handle it as needed
-		log.Println("Data retrieved from MongoDB")
+	err = printMongoRows(cur)
+	if err != nil {
+		return fmt.Errorf("error printing MongoDB rows: %v", err)
 	}
 
 	return nil
 }
+
+// Function to print rows from PostgreSQL in SQL-like table format
+func printPostgresRows(rows pgx.Rows) error {
+	columns := rows.FieldDescriptions()
+	headers := make([]string, len(columns))
+
+	for i, col := range columns {
+		headers[i] = string(col.Name)
+	}
+
+	// Create table writer
+	table := tablewriter.NewWriter(os.Stdout)
+	table.SetHeader(headers)
+
+	for rows.Next() {
+		values := make([]interface{}, len(columns))
+		valuePtrs := make([]interface{}, len(columns))
+		for i := range values {
+			valuePtrs[i] = &values[i]
+		}
+
+		err := rows.Scan(valuePtrs...)
+		if err != nil {
+			return fmt.Errorf("error scanning row: %v", err)
+		}
+
+		rowData := make([]string, len(columns))
+		for i, value := range values {
+			if value != nil {
+				rowData[i] = fmt.Sprintf("%v", value)
+			} else {
+				rowData[i] = "NULL"
+			}
+		}
+
+		table.Append(rowData)
+	}
+
+	// Render the table
+	table.Render()
+	return nil
+}
+
+// Function to print rows from MongoDB in SQL-like table format
+func printMongoRows(cur *mongo.Cursor) error {
+	var results []bson.M
+
+	for cur.Next(context.Background()) {
+		var result bson.M
+		err := cur.Decode(&result)
+		if err != nil {
+			return fmt.Errorf("error decoding MongoDB document: %v", err)
+		}
+		results = append(results, result)
+	}
+
+	// Handle empty results
+	if len(results) == 0 {
+		fmt.Println("No data found")
+		return nil
+	}
+
+	// Get headers from the first document
+	headers := []string{}
+	for k := range results[0] {
+		headers = append(headers, k)
+	}
+
+	// Create table writer
+	table := tablewriter.NewWriter(os.Stdout)
+	table.SetHeader(headers)
+
+	// Append rows
+	for _, result := range results {
+		rowData := make([]string, len(headers))
+		for i, key := range headers {
+			if val, ok := result[key]; ok {
+				rowData[i] = fmt.Sprintf("%v", val)
+			} else {
+				rowData[i] = "NULL"
+			}
+		}
+		table.Append(rowData)
+	}
+
+	// Render the table
+	table.Render()
+	return nil
+}
+
 
 func getAttributeNames(attributes []types.Attribute) []string {
 	names := []string{}
