@@ -87,6 +87,7 @@ func executeSelect(query *types.UQLQuery) error {
 // PostgreSQL-specific create table function
 func executeCreateTablePostgres(query *types.UQLQuery) error {
 	queryStr := fmt.Sprintf("CREATE TABLE %s (", query.Tablename)
+
 	attrs := []string{}
 
 	for _, attr := range query.Attributes {

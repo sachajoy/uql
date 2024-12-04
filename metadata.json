@@ -1,0 +1,23 @@
+{
+  "test_table": {
+    "name": "test_table",
+    "attributes": [
+      {
+        "name": "id",
+        "type": "INT",
+        "constraints": [
+          "PRIMARY KEY"
+        ]
+      },
+      {
+        "name": "name",
+        "type": "VARCHAR",
+        "constraints": []
+      }
+    ],
+    "metadata": {
+      "database": "postgres",
+      "schema": "\"public\""
+    }
+  }
+}

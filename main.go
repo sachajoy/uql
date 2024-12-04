@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"uql/internal/executor"
 	"uql/internal/parser"
 	"uql/internal/schema_manager"
-	"uql/internal/types"
+	// "uql/internal/types"
 )
 
 func main() {
@@ -36,7 +37,7 @@ func main() {
 		// // TODO: Change this to use the DB type from the parsed query
 
 		// Initialize Schema Manager for DBType
-		schemaMgr, err := schema_manager.NewManager(types.DBTypePostgres)
+		schemaMgr, err := schema_manager.NewManager()
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
 			continue
@@ -49,11 +50,11 @@ func main() {
 			continue
 		}
 
-		// exec_err := executor.ExecuteQuery(parsedQuery)
-		// if exec_err != nil {
-		// 	fmt.Printf("Error executing query: %v\n", exec_err)
-		// 	continue
-		// }
+		exec_err := executor.ExecuteQuery(parsedQuery)
+		if exec_err != nil {
+			fmt.Printf("Error executing query: %v\n", exec_err)
+			continue
+		}
 
 		// Print the parsed query
 		fmt.Printf("Execution completed successfully\n")

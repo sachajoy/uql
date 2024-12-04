@@ -21,17 +21,23 @@ var (
 )
 
 func init() {
-	// Load environment variables from .env file
-	absPath, err := filepath.Abs("../../.env")
+	// Get the current working directory
+	workingDir, err := os.Getwd()
+	fmt.Printf(workingDir)
 	if err != nil {
-		log.Fatalf("Error finding absolute path for .env file: %v", err)
+		log.Fatalf("Error getting current working directory: %v", err)
 	}
 
-	err = godotenv.Load(absPath)
+	// Construct the path to the .env file
+	envPath := filepath.Join(workingDir, ".env")
+
+	// Load environment variables from .env file
+	err = godotenv.Load(envPath)
 	if err != nil {
-		log.Fatalf("Error loading .env file: %v", err)
+		log.Printf("Error loading .env file from path %s: %v", envPath, err)
 	}
 }
+
 
 // ConnectPostgres initializes a connection to PostgreSQL.
 func ConnectPostgres() {
