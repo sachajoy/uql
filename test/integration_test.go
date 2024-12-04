@@ -1,103 +1,283 @@
 package test
 
 import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
 	"testing"
+	"time"
 	"uql/internal/database"
+	"uql/internal/executor"
 	"uql/internal/parser"
-    "uql/internal/executor"
 	"uql/internal/schema_manager"
+
 	"github.com/stretchr/testify/assert"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
-func TestCreateTableWithSchemaManager(t *testing.T) {
-	// Step 1: Connect to PostgreSQL
-	database.ConnectPostgres()
-
-	// Step 2: Initialize Schema Manager for PostgreSQL
-	schemaMgr, err := schema_manager.NewManager()
-	assert.NoError(t, err, "Failed to initialize schema manager")
-
-	// Step 3: Define and parse the CREATE TABLE query
-	createTableQuery := `CREATE TABLE best @postgres (id INT primaryKey, name VARCHAR) WITH (schema = "public")`
-	parsedCreateQuery, err := parser.ParseUQL(createTableQuery)
-	assert.NoError(t, err, "Failed to parse CREATE TABLE query")
-
-	// Step 4: Validate and update schema using the schema manager
-	parsedCreateQuery, err = schemaMgr.ValidateAndUpdateSchema(parsedCreateQuery)
-	assert.NoError(t, err, "Failed to validate and update schema for CREATE TABLE query")
-
-	// Step 5: Drop the table if it already exists (Cleanup before creating)
-	err = DropTableIfExists(parsedCreateQuery.Tablename)
-	assert.NoError(t, err, "Failed to drop existing table")
-
-	// Step 6: Execute the CREATE TABLE query
-	err = executor.ExecuteQuery(parsedCreateQuery)
-	assert.NoError(t, err, "Failed to execute CREATE TABLE query")
+func init() {
+    os.Setenv("POSTGRES_URI", "postgresql://user:password@postgres:5432/your_database")
+    os.Setenv("MONGODB_URI", "mongodb://root:rootpassword@mongodb:27017")
 }
 
-func TestInsertMultipleDataWithSchemaManager(t *testing.T) {
-	// Step 1: Connect to PostgreSQL
-	database.ConnectPostgres()
-
-	// Step 2: Initialize Schema Manager for PostgreSQL
-	schemaMgr, err := schema_manager.NewManager()
-	assert.NoError(t, err, "Failed to initialize schema manager")
-
-	// Step 3: Define multiple INSERT queries
-	insertQueries := []string{
-		`INSERT INTO test_table (id, name) VALUES (1, 'Arihant')`,
-		`INSERT INTO best (id, name) VALUES (2, 'John Doe')`,
-		`INSERT INTO test_table (id, name) VALUES (3, 'Jane Smith')`,
-		`INSERT INTO test_table (id, name) VALUES (4, 'Emily Davis')`,
-	}
-
-	// Step 4: Loop through each insert query and execute it
-	for _, insertQuery := range insertQueries {
-		parsedInsertQuery, err := parser.ParseUQL(insertQuery)
-		assert.NoError(t, err, "Failed to parse INSERT query")
-
-		// Validate the insert operation using the schema manager
-		_, err = schemaMgr.ValidateOperation(parsedInsertQuery)
-		assert.NoError(t, err, "Failed to validate INSERT query")
-
-		// Execute the INSERT query
-		err = executor.ExecuteQuery(parsedInsertQuery)
-		assert.NoError(t, err, "Failed to execute INSERT query")
-	}
-
-	// Step 5: Verify that all records were inserted
-	count := queryDataInsert(t, `SELECT id, name FROM test_table`)
-	assert.Equal(t, len(insertQueries), count, "Not all data was inserted successfully")
+func setupTest(t *testing.T) {
+    fmt.Println("Initializing database connections...")
+    database.ConnectPostgres()
+    database.ConnectMongoDB()
+    fmt.Println("Database connections initialized")
+    
+    cleanupTables(t)
 }
 
-
-func TestSelectDataWithSchemaManager(t *testing.T) {
-	// Step 1: Connect to PostgreSQL
-	database.ConnectPostgres()
-
-	// Step 2: Define and parse the SELECT query
-	selectQuery := `SELECT id, name FROM test_table WHERE id = 1`
-	parsedSelectQuery, err := parser.ParseUQL(selectQuery)
-	assert.NoError(t, err, "Failed to parse SELECT query")
-
-	// Step 3: Initialize Schema Manager for PostgreSQL
-	schemaMgr, err := schema_manager.NewManager()
-	assert.NoError(t, err, "Failed to initialize schema manager")
-
-	// Step 4: Validate the select operation using the schema manager
-	parsedSelectQuery, err = schemaMgr.ValidateOperation(parsedSelectQuery)
-	assert.NoError(t, err, "Failed to validate SELECT query")
-
-	// Step 5: Execute the SELECT query and verify the data
-	count := queryData(t, selectQuery)
-	assert.Equal(t, 1, count, "Data was not inserted successfully or could not be queried correctly")
+func cleanupTables(t *testing.T) {
+    tables := []string{"test_users", "users", "mongo_test", "orders"}
+    
+    // Cleanup PostgreSQL
+    for _, table := range tables {
+        err := DropTableIfExists(table)
+        if err != nil {
+            t.Logf("Warning: Failed to drop PostgreSQL table %s: %v", table, err)
+        }
+    }
+    
+    // Cleanup MongoDB
+    for _, collection := range tables {
+        err := DropMongoCollectionIfExists(collection)
+        if err != nil {
+            t.Logf("Warning: Failed to drop MongoDB collection %s: %v", collection, err)
+        }
+    }
 }
 
-func TestCleanupTable(t *testing.T) {
-	// Step 1: Connect to PostgreSQL
-	database.ConnectPostgres()
+// PostgreSQL Tests
+func TestPostgresOperations(t *testing.T) {
+    setupTest(t)
+    
+    schemaMgr, err := schema_manager.NewManager()
+    assert.NoError(t, err, "Failed to initialize schema manager")
 
-	// Step 2: Drop the table after the tests are complete
-	err := DropTableIfExists("test_table")
-	assert.NoError(t, err, "Failed to drop table after tests")
+    testCases := []struct {
+        description string
+        query       string
+        expectError bool
+        verify      func(t *testing.T) // Optional verification function
+    }{
+        {
+            description: "Create test_users table",
+            query: `CREATE TABLE test_users @postgres (
+                id INT primaryKey,
+                name VARCHAR,
+                email VARCHAR
+            ) WITH (schema = "public")`,
+            expectError: false,
+        },
+        {
+            description: "Insert first user",
+            query: `INSERT INTO test_users (id, name, email) VALUES (1, 'John Doe', 'john@test.com')`,
+            expectError: false,
+            verify: func(t *testing.T) {
+                count := QueryDataInsert(t, "SELECT * FROM test_users")
+                assert.Equal(t, 1, count, "Expected one row in test_users")
+            },
+        },
+        {
+            description: "Insert second user",
+            query: `INSERT INTO test_users (id, name, email) VALUES (2, 'Jane Smith', 'jane@test.com')`,
+            expectError: false,
+            verify: func(t *testing.T) {
+                count := QueryDataInsert(t, "SELECT * FROM test_users")
+                assert.Equal(t, 2, count, "Expected two rows in test_users")
+            },
+        },
+        {
+            description: "Select specific user",
+            query: `SELECT * FROM test_users @postgres WHERE id = 1`,
+            expectError: false,
+            verify: func(t *testing.T) {
+                count := QueryData(t, "SELECT * FROM test_users WHERE id = 1")
+                assert.Equal(t, 1, count, "Expected one matching row")
+            },
+        },
+    }
+
+    for _, tc := range testCases {
+        t.Run(tc.description, func(t *testing.T) {
+            parsedQuery, err := parser.ParseUQL(tc.query)
+            if tc.expectError {
+                assert.Error(t, err)
+                return
+            }
+            
+            assert.NoError(t, err, "Failed to parse query")
+            
+            validatedQuery, err := schemaMgr.ValidateAndUpdateSchema(parsedQuery)
+            assert.NoError(t, err, "Failed to validate query")
+            
+            err = executor.ExecuteQuery(validatedQuery)
+            assert.NoError(t, err, "Failed to execute query")
+
+            if tc.verify != nil {
+                tc.verify(t)
+            }
+        })
+    }
+}
+
+// MongoDB Tests
+func TestMongoOperations(t *testing.T) {
+    setupTest(t)
+    
+    schemaMgr, err := schema_manager.NewManager()
+    assert.NoError(t, err, "Failed to initialize schema manager")
+
+    testCases := []struct {
+        description string
+        query       string
+        expectError bool
+        verify      func(t *testing.T)
+    }{
+        {
+            description: "Create collection",
+            query: `CREATE TABLE test_users @mongodb (
+                id STRING indexBy,
+                name STRING,
+                age INT
+            ) WITH (
+                database = "mongodb",
+                collection = "test_users"
+            )`,
+            expectError: false,
+        },
+        {
+            description: "Insert first document",
+            query: `INSERT INTO test_users (id, name, age) VALUES ("1", "John Doe", 30)`,
+            expectError: false,
+            verify: func(t *testing.T) {
+                count, err := CountMongoDocuments("test_users")
+                assert.NoError(t, err)
+                assert.Equal(t, 1, count, "Expected one document")
+            },
+        },
+        {
+            description: "Insert second document",
+            query: `INSERT INTO test_users (id, name, age) VALUES ("2", "Jane Smith", 25)`,
+            expectError: false,
+            verify: func(t *testing.T) {
+                count, err := CountMongoDocuments("test_users")
+                assert.NoError(t, err)
+                assert.Equal(t, 2, count, "Expected two documents")
+            },
+        },
+        {
+            description: "Select specific document",
+            query: `SELECT * FROM test_users @mongodb WHERE id = "1"`,
+            expectError: false,
+            verify: func(t *testing.T) {
+                count, err := CountMongoDocumentsWithFilter("test_users", bson.M{"id": "1"})
+                assert.NoError(t, err)
+                assert.Equal(t, 1, count, "Expected one matching document")
+            },
+        },
+    }
+
+    for _, tc := range testCases {
+        t.Run(tc.description, func(t *testing.T) {
+            parsedQuery, err := parser.ParseUQL(tc.query)
+            if tc.expectError {
+                assert.Error(t, err)
+                return
+            }
+            
+            assert.NoError(t, err, "Failed to parse query")
+            
+            if strings.Contains(tc.query, "@mongodb") {
+                parsedQuery.Conditions = map[string]string{"database": "mongodb"}
+            }
+            
+            validatedQuery, err := schemaMgr.ValidateAndUpdateSchema(parsedQuery)
+            assert.NoError(t, err, "Failed to validate query")
+            
+            err = executor.ExecuteQuery(validatedQuery)
+            assert.NoError(t, err, "Failed to execute query")
+
+            if tc.verify != nil {
+                tc.verify(t)
+            }
+        })
+    }
+}
+
+// Helper Functions
+func TableExists(tablename string) (bool, error) {
+    query := fmt.Sprintf("SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = '%s')", tablename)
+    var exists bool
+    err := database.PostgresDB.QueryRow(context.Background(), query).Scan(&exists)
+    return exists, err
+}
+
+func DropTableIfExists(tablename string) error {
+    exists, err := TableExists(tablename)
+    if err != nil {
+        return err
+    }
+
+    if exists {
+        query := fmt.Sprintf("DROP TABLE %s", tablename)
+        _, err := database.PostgresDB.Exec(context.Background(), query)
+        return err
+    }
+    return nil
+}
+
+func DropMongoCollectionIfExists(collectionName string) error {
+    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+    defer cancel()
+
+    err := database.MongoDB.Database("mongodb").Collection(collectionName).Drop(ctx)
+    if err != nil && err != mongo.ErrNilDocument {
+        return err
+    }
+    return nil
+}
+
+func CountMongoDocuments(collectionName string) (int, error) {
+    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+    defer cancel()
+
+    count, err := database.MongoDB.Database("mongodb").Collection(collectionName).CountDocuments(ctx, bson.M{})
+    return int(count), err
+}
+
+func CountMongoDocumentsWithFilter(collectionName string, filter bson.M) (int, error) {
+    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+    defer cancel()
+
+    count, err := database.MongoDB.Database("mongodb").Collection(collectionName).CountDocuments(ctx, filter)
+    return int(count), err
+}
+
+func QueryData(t *testing.T, selectQuery string) int {
+    parsedQuery, err := parser.ParseUQL(selectQuery)
+    assert.NoError(t, err, "Failed to parse SELECT query")
+
+    var count int
+    queryStr := fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE id = 1", parsedQuery.Tablename)
+    err = database.PostgresDB.QueryRow(context.Background(), queryStr).Scan(&count)
+    assert.NoError(t, err, "Failed to execute SELECT query")
+
+    return count
+}
+
+func QueryDataInsert(t *testing.T, selectQuery string) int {
+    parsedQuery, err := parser.ParseUQL(selectQuery)
+    assert.NoError(t, err, "Failed to parse SELECT query")
+
+    var count int
+    queryStr := fmt.Sprintf("SELECT COUNT(*) FROM %s", parsedQuery.Tablename)
+    err = database.PostgresDB.QueryRow(context.Background(), queryStr).Scan(&count)
+    assert.NoError(t, err, "Failed to execute SELECT query")
+
+    return count
 }
