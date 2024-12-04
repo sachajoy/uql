@@ -11,14 +11,14 @@ import (
 
 // Manager holds the schema and provides functions to manage schema metadata
 type Manager struct {
-	mu       sync.RWMutex
-	schemas  map[string]types.TableMetadata
+	mu      sync.RWMutex
+	schemas map[string]map[string]types.TableMetadata // Map[database][tableName]TableMetadata
 }
 
 // NewManager creates a new universal schema manager instance
 func NewManager() (*Manager, error) {
 	mgr := &Manager{
-		schemas: make(map[string]types.TableMetadata),
+		schemas: make(map[string]map[string]types.TableMetadata),
 	}
 
 	// Load schemas from metadata.json on initialization
@@ -38,18 +38,27 @@ func (m *Manager) ValidateAndUpdateSchema(query *types.UQLQuery) (*types.UQLQuer
 	}
 
 	if validatedQuery.Action == types.ActionCreate {
-		// Update schema for CREATE TABLE queries
 		m.mu.Lock()
+		defer m.mu.Unlock()
+
+		dbType := validatedQuery.Conditions["database"]
+		if dbType == "" {
+			return nil, fmt.Errorf("database type is required")
+		}
+
+		if m.schemas[dbType] == nil {
+			m.schemas[dbType] = make(map[string]types.TableMetadata)
+		}
+
 		tableMetadata := types.TableMetadata{
 			Name:       validatedQuery.Tablename,
 			Attributes: validatedQuery.Attributes,
-			Metadata:   query.Conditions, // Store additional information like database type
+			Metadata:   query.Conditions,
 		}
-		m.schemas[validatedQuery.Tablename] = tableMetadata
-		m.mu.Unlock()
+		m.schemas[dbType][validatedQuery.Tablename] = tableMetadata
 
 		if err := m.saveMetadata(); err != nil {
-			return validatedQuery, fmt.Errorf("error saving metadata: %v", err)
+			return nil, fmt.Errorf("error saving metadata: %v", err)
 		}
 	}
 
@@ -108,6 +117,7 @@ func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error)
 		for i, attr := range query.Attributes {
 			transformedConstraints := []string{}
 			for _, constraint := range attr.Constraints {
+				fmt.Printf("Constraint: %s\n", constraint)
 				switch dbType {
 				case types.DBTypePostgres:
 					// Convert constraints to Postgres compatible format
@@ -140,11 +150,11 @@ func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error)
 
 	// Fetch table metadata for INSERT and SELECT queries
 	m.mu.RLock()
-	tableMetadata, exists := m.schemas[query.Tablename]
+	tableMetadata, exists := m.schemas[query.Conditions["database"]][query.Tablename]
 	m.mu.RUnlock()
 
 	if !exists {
-		return nil, fmt.Errorf("metadata not found for table: %s", query.Tablename)
+		return nil, fmt.Errorf("metadata not found for table: %s in database: %s", query.Tablename, query.Conditions["database"])
 	}
 
 	// Fetch database type and attribute details from metadata if not present in the query
@@ -184,7 +194,6 @@ func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error)
 	return query, nil
 }
 
-
 // validateCreate validates CREATE TABLE queries
 func (m *Manager) validateCreate(query *types.UQLQuery) error {
 	if query.Tablename == "" {
@@ -219,11 +228,11 @@ func (m *Manager) validateInsert(query *types.UQLQuery) error {
 	}
 
 	m.mu.RLock()
-	tableMetadata, exists := m.schemas[query.Tablename]
+	tableMetadata, exists := m.schemas[query.Conditions["database"]][query.Tablename]
 	m.mu.RUnlock()
 
 	if !exists {
-		return fmt.Errorf("table %s does not exist", query.Tablename)
+		return fmt.Errorf("table %s does not exist in database %s", query.Tablename, query.Conditions["database"])
 	}
 
 	if len(query.Attributes) == 0 {
@@ -257,11 +266,11 @@ func (m *Manager) validateSelect(query *types.UQLQuery) error {
 	}
 
 	m.mu.RLock()
-	tableMetadata, exists := m.schemas[query.Tablename]
+	tableMetadata, exists := m.schemas[query.Conditions["database"]][query.Tablename]
 	m.mu.RUnlock()
 
 	if !exists {
-		return fmt.Errorf("table %s does not exist", query.Tablename)
+		return fmt.Errorf("table %s does not exist in database %s", query.Tablename, query.Conditions["database"])
 	}
 
 	// If attributes are not specified, select all attributes from the schema
@@ -292,10 +301,12 @@ func (m *Manager) loadMetadata() error {
 	defer file.Close()
 
 	decoder := json.NewDecoder(file)
-	err = decoder.Decode(&m.schemas)
+	schemas := make(map[string]map[string]types.TableMetadata)
+	err = decoder.Decode(&schemas)
 	if err != nil {
 		return fmt.Errorf("error decoding metadata.json: %v", err)
 	}
+	m.schemas = schemas
 
 	return nil
 }

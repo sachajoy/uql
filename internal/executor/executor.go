@@ -56,9 +56,9 @@ func executeCreateCollection(query *types.UQLQuery) error {
 // executeCreate handles CREATE TABLE action.
 func executeCreate(query *types.UQLQuery) error {
 	switch query.Conditions["database"] {
-	case "postgres":
+	case types.DBTypePostgres:
 		return executeCreateTablePostgres(query)
-	case "mongodb":
+	case types.DBTypeMongoDB:
 		return executeCreateCollectionMongo(query)
 	default:
 		return fmt.Errorf("unsupported database type: %s", query.Conditions["database"])
@@ -68,9 +68,9 @@ func executeCreate(query *types.UQLQuery) error {
 // executeInsert handles INSERT actions for both SQL and NoSQL databases.
 func executeInsert(query *types.UQLQuery) error {
 	switch query.Conditions["database"] {
-	case "postgres":
+	case types.DBTypePostgres:
 		return executeInsertPostgres(query)
-	case "mongodb":
+	case types.DBTypeMongoDB:
 		return executeInsertMongo(query)
 	default:
 		return fmt.Errorf("unsupported database type: %s", query.Conditions["database"])
@@ -81,9 +81,9 @@ func executeInsert(query *types.UQLQuery) error {
 func executeSelect(query *types.UQLQuery) error {
 	// fmt.Printf("%s", query)
 	switch query.Conditions["database"] {
-	case "postgres":
+	case types.DBTypePostgres:
 		return executeSelectPostgres(query)
-	case "mongodb":
+	case types.DBTypeMongoDB:
 		return executeSelectMongo(query)
 	default:
 		return fmt.Errorf("unsupported database type: %s", query.Conditions["database"])

@@ -1,0 +1,4 @@
+CREATE TABLE best @mongo (id INT primaryKey, name VARCHAR) WITH (schema = "public")
+
+
+CREATE TABLE best @postgres (id INT primaryKey, name VARCHAR) WITH (schema = "public")

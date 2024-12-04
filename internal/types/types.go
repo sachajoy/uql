@@ -50,7 +50,7 @@ const (
 
     // Database types
     DBTypePostgres = "postgres"
-    DBTypeMongoDB  = "mongodb"
+    DBTypeMongoDB  = "mongo"
 
     // Data types
     DataTypeString  = "VARCHAR"

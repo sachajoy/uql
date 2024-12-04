@@ -1,44 +1,48 @@
 {
-  "best": {
-    "name": "best",
-    "attributes": [
-      {
-        "name": "id",
-        "type": "INT",
-        "constraints": [
-          "PRIMARY KEY"
-        ]
-      },
-      {
-        "name": "name",
-        "type": "VARCHAR",
-        "constraints": []
+  "mongo": {
+    "best": {
+      "name": "best",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INT",
+          "constraints": [
+            "primaryKey"
+          ]
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "constraints": []
+        }
+      ],
+      "metadata": {
+        "database": "mongo",
+        "schema": "\"public\""
       }
-    ],
-    "metadata": {
-      "database": "postgres",
-      "schema": "\"public\""
     }
   },
-  "test_table": {
-    "name": "test_table",
-    "attributes": [
-      {
-        "name": "id",
-        "type": "INT",
-        "constraints": [
-          "PRIMARY KEY"
-        ]
-      },
-      {
-        "name": "name",
-        "type": "VARCHAR",
-        "constraints": []
+  "postgres": {
+    "best": {
+      "name": "best",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INT",
+          "constraints": [
+            "PRIMARY KEY"
+          ]
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "constraints": []
+        }
+      ],
+      "metadata": {
+        "database": "postgres",
+        "schema": "\"public\""
       }
-    ],
-    "metadata": {
-      "database": "postgres",
-      "schema": "\"public\""
     }
   }
 }

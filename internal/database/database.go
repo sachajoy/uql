@@ -23,7 +23,7 @@ var (
 func init() {
 	// Get the current working directory
 	workingDir, err := os.Getwd()
-	fmt.Printf(workingDir)
+	// fmt.Printf(workingDir)
 	if err != nil {
 		log.Fatalf("Error getting current working directory: %v", err)
 	}
