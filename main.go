@@ -7,7 +7,6 @@ import (
 	"strings"
 	"uql/internal/parser"
 	"uql/internal/schema_manager"
-	"uql/internal/types"
 )
 
 func main() {
@@ -36,7 +35,7 @@ func main() {
 		// // TODO: Change this to use the DB type from the parsed query
 
 		// Initialize Schema Manager for DBType
-		schemaMgr, err := schema_manager.NewManager(types.DBTypePostgres)
+		schemaMgr, err := schema_manager.NewManager()
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
 			continue
@@ -44,6 +43,7 @@ func main() {
 
 		//	Validate and update schema using the schema manager
 		parsedQuery, err = schemaMgr.ValidateAndUpdateSchema(parsedQuery)
+		fmt.Printf("%s", parsedQuery)
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
 			continue
