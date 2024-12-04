@@ -49,7 +49,7 @@ func main() {
 
 		//	Validate and update schema using the schema manager
 		parsedQuery, err = schemaMgr.ValidateAndUpdateSchema(parsedQuery)
-		fmt.Printf("%s", parsedQuery)
+		// fmt.Printf("%s", parsedQuery)
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
 			continue

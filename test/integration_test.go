@@ -18,7 +18,7 @@ func TestCreateTableWithSchemaManager(t *testing.T) {
 	assert.NoError(t, err, "Failed to initialize schema manager")
 
 	// Step 3: Define and parse the CREATE TABLE query
-	createTableQuery := `CREATE TABLE test_table @postgres (id INT primaryKey, name VARCHAR) WITH (schema = "public")`
+	createTableQuery := `CREATE TABLE best @postgres (id INT primaryKey, name VARCHAR) WITH (schema = "public")`
 	parsedCreateQuery, err := parser.ParseUQL(createTableQuery)
 	assert.NoError(t, err, "Failed to parse CREATE TABLE query")
 
@@ -46,7 +46,7 @@ func TestInsertMultipleDataWithSchemaManager(t *testing.T) {
 	// Step 3: Define multiple INSERT queries
 	insertQueries := []string{
 		`INSERT INTO test_table (id, name) VALUES (1, 'Arihant')`,
-		`INSERT INTO test_table (id, name) VALUES (2, 'John Doe')`,
+		`INSERT INTO best (id, name) VALUES (2, 'John Doe')`,
 		`INSERT INTO test_table (id, name) VALUES (3, 'Jane Smith')`,
 		`INSERT INTO test_table (id, name) VALUES (4, 'Emily Davis')`,
 	}

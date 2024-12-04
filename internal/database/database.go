@@ -51,7 +51,7 @@ func ConnectPostgres() {
 	if err != nil {
 		log.Fatalf("Unable to connect to PostgreSQL: %v\n", err)
 	}
-	// fmt.Println("Connected to PostgreSQL successfully.")
+	fmt.Println("Connected to PostgreSQL successfully.")
 }
 
 // ConnectMongoDB initializes a connection to MongoDB.
