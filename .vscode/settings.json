@@ -1,0 +1,23 @@
+{
+        "sqltools.connections": [
+                {
+                        "previewLimit": 50,
+                        "server": "localhost",
+                        "port": 5432,
+                        "driver": "PostgreSQL",
+                        "name": "CARC",
+                        "database": "test",
+                        "username": "carc"
+                },
+                {
+                        "previewLimit": 50,
+                        "server": "localhost",
+                        "port": 5432,
+                        "driver": "PostgreSQL",
+                        "name": "ADS Project",
+                        "group": "ADS",
+                        "database": "your_database",
+                        "username": "user"
+                }
+        ]
+}
