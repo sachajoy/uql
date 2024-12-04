@@ -100,14 +100,14 @@ func executeCreateTablePostgres(query *types.UQLQuery) error {
 	queryStr += strings.Join(attrs, ", ") + ");"
 
 	// Print the constructed query
-	fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
+	// fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
 
 	_, err := database.PostgresDB.Exec(context.Background(), queryStr)
 	if err != nil {
 		return fmt.Errorf("error creating table in PostgreSQL: %v", err)
 	}
 
-	fmt.Println("Table created successfully in PostgreSQL.")
+	// fmt.Println("Table created successfully in PostgreSQL.")
 	return nil
 }
 
@@ -128,7 +128,7 @@ func executeCreateCollectionMongo(query *types.UQLQuery) error {
 
 // PostgreSQL-specific insert function
 func executeInsertPostgres(query *types.UQLQuery) error {
-	fmt.Printf("Inserting data into table '%s'\n", query.Tablename);
+	// fmt.Printf("Inserting data into table '%s'\n", query.Tablename);
 	queryStr := fmt.Sprintf("INSERT INTO %s (", query.Tablename)
 	columns := []string{}
 	values := []interface{}{}
@@ -150,14 +150,14 @@ func executeInsertPostgres(query *types.UQLQuery) error {
 	queryStr += ");"
 
 	// Print the constructed query
-	fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
+	// fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
 
 	_, err := database.PostgresDB.Exec(context.Background(), queryStr, values...)
 	if err != nil {
 		return fmt.Errorf("error inserting data into PostgreSQL: %v", err)
 	}
 
-	fmt.Println("Data inserted successfully into PostgreSQL.")
+	// fmt.Println("Data inserted successfully into PostgreSQL.")
 	return nil
 }
 
@@ -195,7 +195,7 @@ func executeSelectPostgres(query *types.UQLQuery) error {
 	}
 
 	// Print the constructed query
-	fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
+	// fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
 
 	rows, err := database.PostgresDB.Query(context.Background(), queryStr)
 	if err != nil {

@@ -4,6 +4,10 @@ package types
 
 import "strings"
 
+func NormalizeConstraint(constraint string) string {
+    return strings.TrimSpace(strings.ToLower(constraint))
+}
+
 // Attribute represents a column/field definition with constraints
 type Attribute struct {
     Name        string   `json:"name"`

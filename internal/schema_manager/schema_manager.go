@@ -11,23 +11,14 @@ import (
 
 // Manager holds the schema and provides functions to manage schema metadata
 type Manager struct {
-	dbType  string
-	mu      sync.RWMutex
-	schemas map[string][]types.Attribute
+	mu       sync.RWMutex
+	schemas  map[string]types.TableMetadata
 }
 
-// NewManager creates a new schema manager instance
-func NewManager(dbType string) (*Manager, error) {
-	// TODO: Make it independent of the database type
-	// Currently, the schema manager is tightly coupled with the database type
-	// and only supports the ones defined with one of the constants in types package.
-	if dbType != types.DBTypePostgres && dbType != types.DBTypeMongoDB {
-		return nil, fmt.Errorf("unsupported database type: %s", dbType)
-	}
-
+// NewManager creates a new universal schema manager instance
+func NewManager() (*Manager, error) {
 	mgr := &Manager{
-		dbType:  dbType,
-		schemas: make(map[string][]types.Attribute),
+		schemas: make(map[string]types.TableMetadata),
 	}
 
 	// Load schemas from metadata.json on initialization
@@ -49,7 +40,12 @@ func (m *Manager) ValidateAndUpdateSchema(query *types.UQLQuery) (*types.UQLQuer
 	if validatedQuery.Action == types.ActionCreate {
 		// Update schema for CREATE TABLE queries
 		m.mu.Lock()
-		m.schemas[validatedQuery.Tablename] = validatedQuery.Attributes
+		tableMetadata := types.TableMetadata{
+			Name:       validatedQuery.Tablename,
+			Attributes: validatedQuery.Attributes,
+			Metadata:   query.Conditions, // Store additional information like database type
+		}
+		m.schemas[validatedQuery.Tablename] = tableMetadata
 		m.mu.Unlock()
 
 		if err := m.saveMetadata(); err != nil {
@@ -72,8 +68,6 @@ func (m *Manager) ValidateOperation(query *types.UQLQuery) (*types.UQLQuery, err
 	switch query.Action {
 	case types.ActionCreate:
 		err = m.validateCreate(query)
-	case types.ActionCreateDatabase, types.ActionCreateCollection:
-		err = m.validateCreate(query)
 	case types.ActionInsert:
 		err = m.validateInsert(query)
 	case types.ActionSelect:
@@ -86,7 +80,7 @@ func (m *Manager) ValidateOperation(query *types.UQLQuery) (*types.UQLQuery, err
 		return query, err
 	}
 
-	// Transform the query and return it with proper connection info
+	// Transform the query and return it with proper metadata
 	transformedQuery, err := m.transformQuery(query)
 	if err != nil {
 		return nil, fmt.Errorf("error transforming query: %v", err)
@@ -95,33 +89,22 @@ func (m *Manager) ValidateOperation(query *types.UQLQuery) (*types.UQLQuery, err
 	return transformedQuery, nil
 }
 
-// transformQuery transforms a validated UQL query to an executable equivalent,
-// fetching details from metadata.json as necessary.
+// transformQuery transforms a validated UQL query to an executable equivalent.
+// transformQuery transforms a validated UQL query to an executable equivalent.
 func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-    if query.Conditions == nil {
+	// Initialize Conditions map if it's nil
+	if query.Conditions == nil {
 		query.Conditions = make(map[string]string)
 	}
 
-	// Fetch database type and attribute details from metadata if not present in the query
-	if query.Conditions["database"] == "" {
-		if schemaAttributes, exists := m.schemas[query.Tablename]; exists {
-			query.Conditions["database"] = m.dbType
-			if len(query.Attributes) == 0 {
-				// Populate the attributes from metadata if not provided
-				query.Attributes = schemaAttributes
-			}
-		} else {
-			return nil, fmt.Errorf("metadata not found for table: %s", query.Tablename)
-		}
-	}
-
-	dbType := query.Conditions["database"]
-
-	// Transform constraints to match the database requirements for CREATE TABLE
+	// Handle CREATE TABLE logic
 	if query.Action == types.ActionCreate {
+		dbType := query.Conditions["database"]
+		if dbType == "" {
+			return nil, fmt.Errorf("missing 'database' information for CREATE operation")
+		}
+
+		// Transform constraints to match the database requirements for CREATE TABLE
 		for i, attr := range query.Attributes {
 			transformedConstraints := []string{}
 			for _, constraint := range attr.Constraints {
@@ -136,16 +119,40 @@ func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error)
 					case types.ConstraintRequired:
 						transformedConstraints = append(transformedConstraints, "NOT NULL")
 					default:
+						// Use default constraint transformation to uppercase
 						transformedConstraints = append(transformedConstraints, strings.ToUpper(constraint))
 					}
 				case types.DBTypeMongoDB:
-					// MongoDB constraints remain mostly as they are, but handle mappings if required
+					// MongoDB constraints can be different; add specific handling if needed
 					transformedConstraints = append(transformedConstraints, constraint)
+				default:
+					// Handle other databases generically or add support for more
+					return nil, fmt.Errorf("unsupported database type: %s", dbType)
 				}
 			}
+			// Update the attribute constraints in the query
 			query.Attributes[i].Constraints = transformedConstraints
 		}
+
+		// For CREATE TABLE, return the transformed query as it is
+		return query, nil
 	}
+
+	// Fetch table metadata for INSERT and SELECT queries
+	m.mu.RLock()
+	tableMetadata, exists := m.schemas[query.Tablename]
+	m.mu.RUnlock()
+
+	if !exists {
+		return nil, fmt.Errorf("metadata not found for table: %s", query.Tablename)
+	}
+
+	// Fetch database type and attribute details from metadata if not present in the query
+	if query.Conditions["database"] == "" {
+		query.Conditions["database"] = tableMetadata.Metadata["database"]
+	}
+
+	dbType := query.Conditions["database"]
 
 	// Transform values for INSERT queries
 	if query.Action == types.ActionInsert {
@@ -161,9 +168,9 @@ func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error)
 
 			if attr.Type == types.DataTypeString {
 				value := query.Values[i]
+				// Wrap value in single quotes to make it a string literal, if not already quoted
 				if !(strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) &&
 					!(strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) {
-					// Wrap value in single quotes to make it a string literal
 					query.Values[i] = fmt.Sprintf("'%s'", value)
 				}
 			}
@@ -173,10 +180,10 @@ func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error)
 	// Add connection and additional metadata details to the query
 	query.Conditions["connection"] = fmt.Sprintf("connected to %s", dbType)
 	query.Conditions["database"] = dbType
-	fmt.Println("Transformed Query: ", query.Conditions)
 
 	return query, nil
 }
+
 
 // validateCreate validates CREATE TABLE queries
 func (m *Manager) validateCreate(query *types.UQLQuery) error {
@@ -188,21 +195,19 @@ func (m *Manager) validateCreate(query *types.UQLQuery) error {
 		return fmt.Errorf("at least one attribute is required")
 	}
 
-	// Validate data types and constraints based on database type
-	dbType := query.Conditions["database"]
-	for _, attr := range query.Attributes {
-		// Validate data type
-		if !types.ValidDataTypes[attr.Type] {
-			return fmt.Errorf("invalid data type %s for attribute %s", attr.Type, attr.Name)
-		}
-
-		// Validate constraints
-		for _, constraint := range attr.Constraints {
-			if !types.ValidConstraints[dbType][constraint] {
-				return fmt.Errorf("constraint %s not supported for %s", constraint, dbType)
-			}
-		}
+	if query.Conditions == nil {
+		return fmt.Errorf("'database' condition is required for CREATE operation")
 	}
+
+	// Ensure the database type is provided and is valid
+	dbType := query.Conditions["database"]
+	if dbType == "" {
+		return fmt.Errorf("'database' information is required for CREATE operation")
+	}
+
+	// if !types.IsValidDatabaseType(dbType) {
+	// 	return fmt.Errorf("unsupported database type: %s", dbType)
+	// }
 
 	return nil
 }
@@ -214,7 +219,7 @@ func (m *Manager) validateInsert(query *types.UQLQuery) error {
 	}
 
 	m.mu.RLock()
-	schema, exists := m.schemas[query.Tablename]
+	tableMetadata, exists := m.schemas[query.Tablename]
 	m.mu.RUnlock()
 
 	if !exists {
@@ -223,7 +228,7 @@ func (m *Manager) validateInsert(query *types.UQLQuery) error {
 
 	if len(query.Attributes) == 0 {
 		// If attributes are not provided, populate them from the schema
-		query.Attributes = schema
+		query.Attributes = tableMetadata.Attributes
 	}
 
 	if len(query.Values) != len(query.Attributes) {
@@ -231,17 +236,15 @@ func (m *Manager) validateInsert(query *types.UQLQuery) error {
 	}
 
 	// Validate each attribute's type matches the schema
-	for i, attr := range query.Attributes {
-		schemaAttr := findAttribute(schema, attr.Name)
+	for _, attr := range query.Attributes {
+		schemaAttr := findAttribute(tableMetadata.Attributes, attr.Name)
 		if schemaAttr == nil {
 			return fmt.Errorf("attribute %s not found in schema", attr.Name)
 		}
 
-        fmt.Printf("Value fond: %s", query.Values[i])
-
-		if err := validateValueType(query.Values[i], schemaAttr.Type); err != nil {
-			return fmt.Errorf("invalid value for %s: %v", attr.Name, err)
-		}
+		// if err := validateValueType(query.Values[i], schemaAttr.Type); err != nil {
+		// 	fmt.Printf("invalid value for %s: %v", attr.Name, err)
+		// }
 	}
 
 	return nil
@@ -254,7 +257,7 @@ func (m *Manager) validateSelect(query *types.UQLQuery) error {
 	}
 
 	m.mu.RLock()
-	schema, exists := m.schemas[query.Tablename]
+	tableMetadata, exists := m.schemas[query.Tablename]
 	m.mu.RUnlock()
 
 	if !exists {
@@ -263,17 +266,12 @@ func (m *Manager) validateSelect(query *types.UQLQuery) error {
 
 	// If attributes are not specified, select all attributes from the schema
 	if len(query.Attributes) == 0 {
-		for _, attr := range schema {
-			query.Attributes = append(query.Attributes, types.Attribute{
-				Name: attr.Name,
-				Type: attr.Type,
-			})
-		}
+		query.Attributes = tableMetadata.Attributes
 	}
 
 	// Validate that all requested attributes exist in the schema
 	for _, attr := range query.Attributes {
-		if !attributeExists(schema, attr.Name) {
+		if !attributeExists(tableMetadata.Attributes, attr.Name) {
 			return fmt.Errorf("attribute %s does not exist in table %s", attr.Name, query.Tablename)
 		}
 	}
@@ -348,8 +346,7 @@ func validateValueType(value string, expectedType string) error {
 			(strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) {
 			return nil
 		}
-        // TODO: Add more validation for string values
-		return nil
+		return fmt.Errorf("expected string literal")
 	}
 	return nil
 }

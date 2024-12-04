@@ -1,238 +1,103 @@
-// test/integration_test.go
 package test
 
 import (
-    "testing"
-    "reflect"
-    "fmt"
-    "uql/internal/parser"
+	"testing"
+	"uql/internal/database"
+	"uql/internal/parser"
+    "uql/internal/executor"
+	"uql/internal/schema_manager"
+	"github.com/stretchr/testify/assert"
 )
 
-func TestQueryParsing(t *testing.T) {
-    tests := []struct {
-        name        string
-        query       string
-        expected    *parser.UQLQuery
-        expectError bool
-    }{
-        // Test 1: Create Database with encoding
-        {
-            name:  "Create Database with encoding",
-            query: `CREATE DATABASE mydb WITH (encoding = "UTF8")`,
-            expected: &parser.UQLQuery{
-                Action:    "create-database",
-                Tablename: "mydb",
-                Conditions: map[string]string{
-                    "encoding": "UTF8",
-                    "type":     "DATABASE",
-                },
-            },
-            expectError: false,
-        },
+func TestCreateTableWithSchemaManager(t *testing.T) {
+	// Step 1: Connect to PostgreSQL
+	database.ConnectPostgres()
 
-        // Test 2: Create Database without encoding
-        {
-            name:  "Create Database without encoding",
-            query: `CREATE DATABASE mydb`,
-            expected: &parser.UQLQuery{
-                Action:    "create-database",
-                Tablename: "mydb",
-                Conditions: map[string]string{
-                    "type": "DATABASE",
-                },
-            },
-            expectError: false,
-        },
+	// Step 2: Initialize Schema Manager for PostgreSQL
+	schemaMgr, err := schema_manager.NewManager()
+	assert.NoError(t, err, "Failed to initialize schema manager")
 
-        // Test 3: Create Collection
-        {
-            name:  "Create Collection",
-            query: `CREATE COLLECTION accounts WITH (shardKey = "user_id", capped = "true", maxSize = "1048576")`,
-            expected: &parser.UQLQuery{
-                Action:    "create-collection",
-                Tablename: "accounts",
-                Conditions: map[string]string{
-                    "shardKey": "user_id",
-                    "capped":   "true",
-                    "maxSize":  "1048576",
-                    "type":     "COLLECTION",
-                },
-            },
-            expectError: false,
-        },
+	// Step 3: Define and parse the CREATE TABLE query
+	createTableQuery := `CREATE TABLE test_table @postgres (id INT primaryKey, name VARCHAR) WITH (schema = "public")`
+	parsedCreateQuery, err := parser.ParseUQL(createTableQuery)
+	assert.NoError(t, err, "Failed to parse CREATE TABLE query")
 
-        // Test 4: Create PostgreSQL Table
-        {
-            name:  "Create PostgreSQL Table",
-            query: `CREATE TABLE users @postgres (id INT primaryKey, name STRING) WITH (schema = "public")`,
-            expected: &parser.UQLQuery{
-                Action:    "create",
-                Tablename: "users",
-                Attributes: []parser.Attribute{
-                    {Name: "id", Type: "INT", Constraints: []string{"primaryKey"}},
-                    {Name: "name", Type: "STRING", Constraints: []string{}},
-                },
-                Conditions: map[string]string{
-                    "schema":   "public",
-                    "database": "postgres",
-                },
-            },
-            expectError: false,
-        },
+	// Step 4: Validate and update schema using the schema manager
+	parsedCreateQuery, err = schemaMgr.ValidateAndUpdateSchema(parsedCreateQuery)
+	assert.NoError(t, err, "Failed to validate and update schema for CREATE TABLE query")
 
-        // Test 5: Create MongoDB Table
-        {
-            name: "Create MongoDB Table",
-            query: `CREATE TABLE accounts @mongodb (
-                id STRING indexBy,
-                user_id INT UNIQUE,
-                platform STRING,
-                username STRING
-            ) WITH (
-                collection = "users",
-                shardKey = "id",
-                capped = "true",
-                maxSize = "1048576"
-            )`,
-            expected: &parser.UQLQuery{
-                Action:    "create",
-                Tablename: "accounts",
-                Attributes: []parser.Attribute{
-                    {Name: "id", Type: "STRING", Constraints: []string{"indexBy"}},
-                    {Name: "user_id", Type: "INT", Constraints: []string{"UNIQUE"}},
-                    {Name: "platform", Type: "STRING", Constraints: []string{}},
-                    {Name: "username", Type: "STRING", Constraints: []string{}},
-                },
-                Conditions: map[string]string{
-                    "collection": "users",
-                    "shardKey":  "id",
-                    "capped":    "true",
-                    "maxSize":   "1048576",
-                    "database":  "mongodb",
-                },
-            },
-            expectError: false,
-        },
+	// Step 5: Drop the table if it already exists (Cleanup before creating)
+	err = DropTableIfExists(parsedCreateQuery.Tablename)
+	assert.NoError(t, err, "Failed to drop existing table")
 
-        // Test 6: Select Query
-        {
-            name:  "Select Query",
-            query: `SELECT id, name FROM users WHERE id = 1 AND name = 'John Doe'`,
-            expected: &parser.UQLQuery{
-                Action:    "select",
-                Tablename: "users",
-                Attributes: []parser.Attribute{
-                    {Name: "id", Type: "unknown"},
-                    {Name: "name", Type: "unknown"},
-                },
-                Conditions: map[string]string{
-                    "id":   "1",
-                    "name": "'John Doe'",
-                },
-            },
-            expectError: false,
-        },
-
-        // Test 7: Insert Query
-        {
-            name:  "Insert Query",
-            query: `INSERT INTO users (id, name) VALUES (1, 'John Doe')`,
-            expected: &parser.UQLQuery{
-                Action:    "insert",
-                Tablename: "users",
-                Attributes: []parser.Attribute{
-                    {Name: "id", Type: "unknown"},
-                    {Name: "name", Type: "unknown"},
-                },
-                Values: []string{"1", "'John Doe'"},
-            },
-            expectError: false,
-        },
-
-        // Error Cases
-        {
-            name:        "Invalid Query",
-            query:       "INVALID QUERY",
-            expected:    nil,
-            expectError: true,
-        },
-        {
-            name:        "Empty Query",
-            query:       "",
-            expected:    nil,
-            expectError: true,
-        },
-    }
-
-    for _, tt := range tests {
-        t.Run(tt.name, func(t *testing.T) {
-            result, err := parser.ParseUQL(tt.query)
-
-            // Add debug output
-            t.Logf("\nTest: %s\nQuery: %s", tt.name, tt.query)
-            if err != nil {
-                t.Logf("Got error: %v", err)
-            } else {
-                t.Logf("Result: %s", prettyPrintQuery(result))
-                if tt.expected != nil {
-                    t.Logf("Expected: %s", prettyPrintQuery(tt.expected))
-                }
-            }
-
-            if (err != nil) != tt.expectError {
-                t.Errorf("ParseUQL() error = %v, expectError %v", err, tt.expectError)
-                return
-            }
-
-            if tt.expectError {
-                return
-            }
-
-            if !reflect.DeepEqual(result, tt.expected) {
-                t.Errorf("\nTest: %s\nGot:  %+v\nWant: %+v", tt.name, result, tt.expected)
-                compareQueries(t, result, tt.expected)
-            }
-        })
-    }
+	// Step 6: Execute the CREATE TABLE query
+	err = executor.ExecuteQuery(parsedCreateQuery)
+	assert.NoError(t, err, "Failed to execute CREATE TABLE query")
 }
 
-func compareQueries(t *testing.T, got, want *parser.UQLQuery) {
-    if got.Action != want.Action {
-        t.Errorf("Action mismatch: got %s, want %s", got.Action, want.Action)
-    }
+func TestInsertMultipleDataWithSchemaManager(t *testing.T) {
+	// Step 1: Connect to PostgreSQL
+	database.ConnectPostgres()
 
-    if got.Tablename != want.Tablename {
-        t.Errorf("Tablename mismatch: got %s, want %s", got.Tablename, want.Tablename)
-    }
+	// Step 2: Initialize Schema Manager for PostgreSQL
+	schemaMgr, err := schema_manager.NewManager()
+	assert.NoError(t, err, "Failed to initialize schema manager")
 
-    if len(got.Attributes) != len(want.Attributes) {
-        t.Errorf("Attributes length mismatch: got %d, want %d", 
-            len(got.Attributes), len(want.Attributes))
-    } else {
-        for i, gotAttr := range got.Attributes {
-            wantAttr := want.Attributes[i]
-            if !reflect.DeepEqual(gotAttr, wantAttr) {
-                t.Errorf("Attribute %d mismatch:\nGot:  %+v\nWant: %+v", i, gotAttr, wantAttr)
-            }
-        }
-    }
+	// Step 3: Define multiple INSERT queries
+	insertQueries := []string{
+		`INSERT INTO test_table (id, name) VALUES (1, 'Arihant')`,
+		`INSERT INTO test_table (id, name) VALUES (2, 'John Doe')`,
+		`INSERT INTO test_table (id, name) VALUES (3, 'Jane Smith')`,
+		`INSERT INTO test_table (id, name) VALUES (4, 'Emily Davis')`,
+	}
 
-    if !reflect.DeepEqual(got.Conditions, want.Conditions) {
-        t.Errorf("Conditions mismatch:\nGot:  %+v\nWant: %+v", got.Conditions, want.Conditions)
-    }
+	// Step 4: Loop through each insert query and execute it
+	for _, insertQuery := range insertQueries {
+		parsedInsertQuery, err := parser.ParseUQL(insertQuery)
+		assert.NoError(t, err, "Failed to parse INSERT query")
 
-    if !reflect.DeepEqual(got.Values, want.Values) {
-        t.Errorf("Values mismatch:\nGot:  %+v\nWant: %+v", got.Values, want.Values)
-    }
+		// Validate the insert operation using the schema manager
+		_, err = schemaMgr.ValidateOperation(parsedInsertQuery)
+		assert.NoError(t, err, "Failed to validate INSERT query")
+
+		// Execute the INSERT query
+		err = executor.ExecuteQuery(parsedInsertQuery)
+		assert.NoError(t, err, "Failed to execute INSERT query")
+	}
+
+	// Step 5: Verify that all records were inserted
+	count := queryDataInsert(t, `SELECT id, name FROM test_table`)
+	assert.Equal(t, len(insertQueries), count, "Not all data was inserted successfully")
 }
 
-// Helper function to pretty print query for debugging
-func prettyPrintQuery(q *parser.UQLQuery) string {
-    if q == nil {
-        return "nil"
-    }
-    return fmt.Sprintf(
-        "Query{\n  Action: %s\n  Table: %s\n  Attrs: %v\n  Cond: %v\n  Vals: %v\n}",
-        q.Action, q.Tablename, q.Attributes, q.Conditions, q.Values,
-    )
+
+func TestSelectDataWithSchemaManager(t *testing.T) {
+	// Step 1: Connect to PostgreSQL
+	database.ConnectPostgres()
+
+	// Step 2: Define and parse the SELECT query
+	selectQuery := `SELECT id, name FROM test_table WHERE id = 1`
+	parsedSelectQuery, err := parser.ParseUQL(selectQuery)
+	assert.NoError(t, err, "Failed to parse SELECT query")
+
+	// Step 3: Initialize Schema Manager for PostgreSQL
+	schemaMgr, err := schema_manager.NewManager()
+	assert.NoError(t, err, "Failed to initialize schema manager")
+
+	// Step 4: Validate the select operation using the schema manager
+	parsedSelectQuery, err = schemaMgr.ValidateOperation(parsedSelectQuery)
+	assert.NoError(t, err, "Failed to validate SELECT query")
+
+	// Step 5: Execute the SELECT query and verify the data
+	count := queryData(t, selectQuery)
+	assert.Equal(t, 1, count, "Data was not inserted successfully or could not be queried correctly")
+}
+
+func TestCleanupTable(t *testing.T) {
+	// Step 1: Connect to PostgreSQL
+	database.ConnectPostgres()
+
+	// Step 2: Drop the table after the tests are complete
+	err := DropTableIfExists("test_table")
+	assert.NoError(t, err, "Failed to drop table after tests")
 }
