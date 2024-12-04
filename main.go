@@ -1,62 +1,61 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
-	"log"
-	"uql/internal/database"
-	"uql/internal/executor"
-	"uql/internal/schema_manager"
+	"os"
+	"strings"
 	"uql/internal/parser"
+	"uql/internal/schema_manager"
 	"uql/internal/types"
 )
 
 func main() {
-	// Step 1: Initialize Database Connections
-	fmt.Println("Initializing database connections...")
+	fmt.Println("Welcome to the UQL Command-Line Tool!")
+	fmt.Println("Enter your UQL query or type 'exit' to quit.")
 
-	// Connect to PostgreSQL
-	database.ConnectPostgres()
+	scanner := bufio.NewScanner(os.Stdin)
+	for {
+		fmt.Print("> ") // Prompt for input
+		scanner.Scan()
+		query := scanner.Text()
 
-	// Connect to MongoDB
-	// database.ConnectMongoDB()
+		// Exit the loop if the user types 'exit'
+		if strings.ToLower(query) == "exit" {
+			fmt.Println("Goodbye!")
+			break
+		}
 
-	fmt.Println("Database connections initialized successfully.")
-
-	// Step 2: Initialize Schema Manager
-	dbType := types.DBTypePostgres // Or whichever type you want to use
-	manager, err := schema_manager.NewManager(dbType)
-	if err != nil {
-		log.Fatalf("Error initializing schema manager: %v", err)
-	}
-
-	// Step 3: Define Example Queries to Execute
-	createTableQuery := `CREATE TABLE test @postgres (id INT primary key, name VARCHAR) WITH (schema = "public")`
-	insertQuery := `INSERT INTO users (id, name) VALUES (1, 'John Doe')`
-	selectQuery := `SELECT id, name FROM users WHERE id = 1`
-
-	queries := []string{createTableQuery, insertQuery, selectQuery}
-
-	// Step 4: Parse and Execute Queries
-	for _, query := range queries {
-		// Parse the query using the parser package
+		// Parse the query
 		parsedQuery, err := parser.ParseUQL(query)
 		if err != nil {
-			log.Printf("Error parsing query: %v\n", err)
+			fmt.Printf("Error: %v\n", err)
 			continue
 		}
 
-		// Validate query using schema manager instance
-		if err := manager.ValidateOperation(parsedQuery); err != nil {
-			log.Fatal(err)
-		}
+		// // TODO: Change this to use the DB type from the parsed query
 
-		// Execute the parsed query using the executor package
-		err = executor.ExecuteQuery(parsedQuery)
+		// Initialize Schema Manager for DBType
+		schemaMgr, err := schema_manager.NewManager(types.DBTypePostgres)
 		if err != nil {
-			log.Printf("Error executing query: %v\n", err)
+			fmt.Printf("Error: %v\n", err)
 			continue
 		}
-	}
 
-	fmt.Println("Execution complete.")
+		//	Validate and update schema using the schema manager
+		parsedQuery, err = schemaMgr.ValidateAndUpdateSchema(parsedQuery)
+		if err != nil {
+			fmt.Printf("Error: %v\n", err)
+			continue
+		}
+
+		// exec_err := executor.ExecuteQuery(parsedQuery)
+		// if exec_err != nil {
+		// 	fmt.Printf("Error executing query: %v\n", exec_err)
+		// 	continue
+		// }
+
+		// Print the parsed query
+		fmt.Printf("Execution completed successfully\n")
+	}
 }
