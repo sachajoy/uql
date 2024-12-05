@@ -18,6 +18,48 @@
         "database": "mongo",
         "schema": "\"public\""
       }
+    },
+    "test_test": {
+      "name": "test_test",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INT",
+          "constraints": []
+        },
+        {
+          "name": "course",
+          "type": "OBJECT",
+          "constraints": []
+        }
+      ],
+      "metadata": {
+        "database": "mongo",
+        "schema": "\"public\""
+      }
+    }
+  },
+  "postgres": {
+    "test_table": {
+      "name": "test_table",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INT",
+          "constraints": [
+            "PRIMARY KEY"
+          ]
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "constraints": []
+        }
+      ],
+      "metadata": {
+        "database": "postgres",
+        "schema": "\"public\""
+      }
     }
   }
 }
