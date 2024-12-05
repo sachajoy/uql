@@ -135,36 +135,51 @@ func parseCreateDBOrCollection(query string) (*types.UQLQuery, error) {
 
 // parseSelect parses a SELECT query and returns a UQLQuery struct.
 func parseSelect(query string) (*types.UQLQuery, error) {
-	regex := `(?i)SELECT\s+(.+)\s+FROM\s+(\w+)\s*(?:WHERE\s+(.+))?`
-	re := regexp.MustCompile(regex)
-	matches := re.FindStringSubmatch(query)
+    regex := `(?i)SELECT\s+(.+)\s+FROM\s+(\w+)\s*(?:@(\w+))?\s*(?:WHERE\s+(.+))?`
+    re := regexp.MustCompile(regex)
+    matches := re.FindStringSubmatch(query)
 
-	if matches == nil || len(matches) < 3 {
-		return nil, fmt.Errorf("invalid SELECT query syntax")
-	}
+    if matches == nil || len(matches) < 3 {
+        return nil, fmt.Errorf("invalid SELECT query syntax")
+    }
 
-	columns := strings.Split(strings.TrimSpace(matches[1]), ",")
-	tablename := matches[2]
+    columns := strings.TrimSpace(matches[1])
+    tablename := matches[2]
+    
+    var attributes []types.Attribute
+    if columns == "*" {
+        // Special case for SELECT *
+        attributes = []types.Attribute{{
+            Name: "*",
+            Type: "all",
+        }}
+    } else {
+        // Parse individual column names
+        columnList := strings.Split(columns, ",")
+        for _, col := range columnList {
+            attributes = append(attributes, types.Attribute{
+                Name: strings.TrimSpace(col),
+                Type: "unknown",
+            })
+        }
+    }
 
-	conditions := map[string]string{}
-	if len(matches) > 3 && matches[3] != "" {
-		conditions = parseConditions(matches[3])
-	}
+    conditions := map[string]string{}
+    if len(matches) > 4 && matches[4] != "" {
+        conditions = parseConditions(matches[4])
+    }
 
-	attributes := []types.Attribute{}
-	for _, col := range columns {
-		attributes = append(attributes, types.Attribute{
-			Name: strings.TrimSpace(col),
-			Type: "unknown", // Placeholder, as type info isn't part of SELECT
-		})
-	}
+    // Add database type if specified
+    if len(matches) > 3 && matches[3] != "" {
+        conditions["database"] = matches[3]
+    }
 
-	return &types.UQLQuery{
-		Action:     "select",
-		Attributes: attributes,
-		Tablename:  tablename,
-		Conditions: conditions,
-	}, nil
+    return &types.UQLQuery{
+        Action:     "select",
+        Attributes: attributes,
+        Tablename:  tablename,
+        Conditions: conditions,
+    }, nil
 }
 
 // parseInsert parses an INSERT query and returns a UQLQuery struct.
