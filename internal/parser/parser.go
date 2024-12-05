@@ -9,7 +9,6 @@ import (
 	"uql/internal/types"
 )
 
-
 // ParseUQL parses a UQL query string and returns a UQLQuery struct.
 func ParseUQL(query string) (*types.UQLQuery, error) {
 	query = strings.TrimSpace(query)
@@ -60,7 +59,6 @@ func parseAttributes(attributeStr string) ([]types.Attribute, error) {
 	return attributes, nil
 }
 
-
 // parseConstraints parses constraints like "primaryKey" or "unique".
 func parseConstraints(constraintStr string) []string {
 	constraints := []string{}
@@ -107,7 +105,6 @@ func parseCreateTable(query string) (*types.UQLQuery, error) {
 		Conditions: conditions,
 	}, nil
 }
-
 
 // parseCreateDBOrCollection parses a CREATE DATABASE or COLLECTION query.
 func parseCreateDBOrCollection(query string) (*types.UQLQuery, error) {
@@ -172,17 +169,19 @@ func parseSelect(query string) (*types.UQLQuery, error) {
 
 // parseInsert parses an INSERT query and returns a UQLQuery struct.
 func parseInsert(query string) (*types.UQLQuery, error) {
-	regex := `(?i)INSERT INTO\s+(\w+)\s*\(([^)]+)\)\s+VALUES\s*\(([^)]+)\)`
+	// Updated regex to capture optional @db
+	regex := `(?i)INSERT INTO\s+(\w+)\s*(?:@(\w+))?\s*\(([^)]+)\)\s+VALUES\s*\(([^)]+)\)`
 	re := regexp.MustCompile(regex)
 	matches := re.FindStringSubmatch(query)
 
-	if matches == nil || len(matches) < 4 {
+	if matches == nil || len(matches) < 5 {
 		return nil, fmt.Errorf("invalid INSERT query syntax")
 	}
 
 	tablename := matches[1]
-	columns := strings.Split(strings.TrimSpace(matches[2]), ",")
-	values := strings.Split(strings.TrimSpace(matches[3]), ",")
+	dbType := matches[2] // Optional @db field
+	columns := strings.Split(strings.TrimSpace(matches[3]), ",")
+	values := strings.Split(strings.TrimSpace(matches[4]), ",")
 
 	if len(columns) != len(values) {
 		return nil, fmt.Errorf("number of columns and values do not match")
@@ -196,10 +195,17 @@ func parseInsert(query string) (*types.UQLQuery, error) {
 		})
 	}
 
+	// Create conditions map to include database type if provided
+	conditions := map[string]string{}
+	if dbType != "" {
+		conditions["database"] = dbType
+	}
+
 	return &types.UQLQuery{
 		Action:     "insert",
 		Attributes: attributes,
 		Tablename:  tablename,
+		Conditions: conditions,
 		Values:     values,
 	}, nil
 }
