@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/olekukonko/tablewriter"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 // ExecuteQuery executes a UQLQuery using the appropriate database client.
@@ -170,30 +172,39 @@ func executeInsertPostgres(query *types.UQLQuery) error {
 
 // MongoDB-specific insert function
 func executeInsertMongo(query *types.UQLQuery) error {
-	collection := database.MongoDB.Database("your_database").Collection(query.Tablename) // Placeholder for database name
+    fmt.Printf("Executing MongoDB Insert: %v\n", query)
+    collection := database.MongoDB.Database("your_database").Collection(query.Tablename) // Placeholder for database name
 
-	doc := bson.M{}
-	for i, attr := range query.Attributes {
-		doc[attr.Name] = query.Values[i]
-	}
+    // Prepare the document to insert
+    document := bson.M{}
+    for i, attr := range query.Attributes {
+        value := query.Values[i]
 
-	// Print the document being inserted
-	fmt.Printf("Executing MongoDB Insert: %v into collection '%s'\n", doc, query.Tablename)
+        // Try to parse JSON-like strings into BSON objects
+        var jsonObj map[string]interface{}
+        if err := json.Unmarshal([]byte(value), &jsonObj); err == nil {
+            // If successful, store as a JSON object
+            document[attr.Name] = jsonObj
+        } else {
+            // Otherwise, store the raw value
+            document[attr.Name] = value
+        }
+    }
 
-	_, err := collection.InsertOne(context.Background(), doc)
-	if err != nil {
-		return fmt.Errorf("error inserting document into MongoDB: %v", err)
-	}
+    // Insert the document into MongoDB
+    _, err := collection.InsertOne(context.Background(), document)
+    if err != nil {
+        return fmt.Errorf("error executing insert in MongoDB: %v", err)
+    }
 
-	fmt.Println("Document inserted successfully into MongoDB.")
-	return nil
+    fmt.Printf("Inserted Document: %v\n", document)
+    return nil
 }
 
-// PostgreSQL-specific select function
-
 
 // PostgreSQL-specific select function
 
+// PostgreSQL-specific select function
 
 // PostgreSQL-specific select function
 func executeSelectPostgres(query *types.UQLQuery) error {
@@ -230,29 +241,46 @@ func executeSelectPostgres(query *types.UQLQuery) error {
 
 // MongoDB-specific select function
 func executeSelectMongo(query *types.UQLQuery) error {
-	collection := database.MongoDB.Database("your_database").Collection(query.Tablename) // Placeholder for database name
+    fmt.Printf("Executing MongoDB Select: %v\n", query)
+    collection := database.MongoDB.Database("your_database").Collection(query.Tablename) // Placeholder for database name
 
-	filter := bson.M{}
-	for k, v := range query.Conditions {
-		filter[k] = v
-	}
+    // Build the filter for the query
+    filter := bson.M{}
+    for k, v := range query.Conditions {
+        if k != "database" && k != "connection" {
+            filter[k] = v
+        }
+    }
 
-	// Print the filter being used in the query
-	fmt.Printf("Executing MongoDB Select: filter %v on collection '%s'\n", filter, query.Tablename)
+    // Build the projection to include only specified attributes
+    projection := bson.M{}
+    if len(query.Attributes) > 0 {
+        for _, attr := range query.Attributes {
+            projection[attr.Name] = 1 // Include the attribute in the result
+        }
+    }
 
-	cur, err := collection.Find(context.Background(), filter)
-	if err != nil {
-		return fmt.Errorf("error executing select in MongoDB: %v", err)
-	}
-	defer cur.Close(context.Background())
+    // Print the filter and projection being used in the query
+    fmt.Printf("Filter: %v\n", filter)
+    fmt.Printf("Projection: %v\n", projection)
 
-	err = printMongoRows(cur)
-	if err != nil {
-		return fmt.Errorf("error printing MongoDB rows: %v", err)
-	}
+    // Execute the find query with the filter and projection
+    findOptions := options.Find().SetProjection(projection)
+    cur, err := collection.Find(context.Background(), filter, findOptions)
+    if err != nil {
+        return fmt.Errorf("error executing select in MongoDB: %v", err)
+    }
+    defer cur.Close(context.Background())
 
-	return nil
+    // Print the results
+    err = printMongoRows(cur)
+    if err != nil {
+        return fmt.Errorf("error printing MongoDB rows: %v", err)
+    }
+
+    return nil
 }
+
 
 // Function to print rows from PostgreSQL in SQL-like table format
 func printPostgresRows(rows pgx.Rows) error {
@@ -342,7 +370,6 @@ func printMongoRows(cur *mongo.Cursor) error {
 	table.Render()
 	return nil
 }
-
 
 func getAttributeNames(attributes []types.Attribute) []string {
 	names := []string{}

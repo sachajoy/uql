@@ -2,6 +2,7 @@
 package parser
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -182,10 +183,50 @@ func parseSelect(query string) (*types.UQLQuery, error) {
     }, nil
 }
 
+func parseValues(valuesStr string) ([]string, error) {
+    // Replace single quotes with double quotes for JSON compatibility
+    normalizedValuesStr := normalizeSingleQuotes(valuesStr)
+
+    // Parse values as a JSON-like array
+    var values []interface{}
+    err := json.Unmarshal([]byte(fmt.Sprintf("[%s]", normalizedValuesStr)), &values)
+    if err != nil {
+        return nil, fmt.Errorf("invalid values format: %v", err)
+    }
+
+    // Convert parsed values back to strings
+    result := []string{}
+    for _, val := range values {
+        switch v := val.(type) {
+        case string:
+            result = append(result, v)
+        case float64, int:
+            result = append(result, fmt.Sprintf("%v", v))
+        case map[string]interface{}:
+            // Convert map to JSON string
+            jsonStr, err := json.Marshal(v)
+            if err != nil {
+                return nil, fmt.Errorf("error converting map to JSON string: %v", err)
+            }
+            result = append(result, string(jsonStr))
+        default:
+            return nil, fmt.Errorf("unsupported value type: %T", v)
+        }
+    }
+
+    return result, nil
+}
+
+func normalizeSingleQuotes(valuesStr string) string {
+	return strings.ReplaceAll(valuesStr, "'", "\"")
+}
+
+
+
 // parseInsert parses an INSERT query and returns a UQLQuery struct.
 func parseInsert(query string) (*types.UQLQuery, error) {
-	// Updated regex to capture optional @db
-	regex := `(?i)INSERT INTO\s+(\w+)\s*(?:@(\w+))?\s*\(([^)]+)\)\s+VALUES\s*\(([^)]+)\)`
+	// Updated regex to capture optional @db and handle values more robustly
+	regex := `(?i)INSERT INTO\s+(\w+)\s*(?:@(\w+))?\s*\(([^)]+)\)\s+VALUES\s*\((.*)\)`
 	re := regexp.MustCompile(regex)
 	matches := re.FindStringSubmatch(query)
 
@@ -196,12 +237,20 @@ func parseInsert(query string) (*types.UQLQuery, error) {
 	tablename := matches[1]
 	dbType := matches[2] // Optional @db field
 	columns := strings.Split(strings.TrimSpace(matches[3]), ",")
-	values := strings.Split(strings.TrimSpace(matches[4]), ",")
 
-	if len(columns) != len(values) {
-		return nil, fmt.Errorf("number of columns and values do not match")
+	// Parse values as a single string
+	valuesStr := matches[4]
+	values, err := parseValues(valuesStr)
+	if err != nil {
+		return nil, fmt.Errorf("error parsing values: %v", err)
 	}
 
+	// Ensure the number of columns matches the number of values
+	if len(columns) != len(values) {
+		return nil, fmt.Errorf("number of columns (%d) and values (%d) do not match", len(columns), len(values))
+	}
+
+	// Trim spaces from column names and build attributes
 	attributes := []types.Attribute{}
 	for _, col := range columns {
 		attributes = append(attributes, types.Attribute{
@@ -224,6 +273,7 @@ func parseInsert(query string) (*types.UQLQuery, error) {
 		Values:     values,
 	}, nil
 }
+
 
 // parseConditions parses WHERE or WITH clause conditions.
 func parseConditions(clause string) map[string]string {
