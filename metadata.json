@@ -6,41 +6,16 @@
         {
           "name": "id",
           "type": "INT",
-          "constraints": [
-            "primaryKey"
-          ]
+          "constraints": []
         },
         {
-          "name": "name",
+          "name": "course",
           "type": "VARCHAR",
           "constraints": []
         }
       ],
       "metadata": {
         "database": "mongo",
-        "schema": "\"public\""
-      }
-    }
-  },
-  "postgres": {
-    "best": {
-      "name": "best",
-      "attributes": [
-        {
-          "name": "id",
-          "type": "INT",
-          "constraints": [
-            "PRIMARY KEY"
-          ]
-        },
-        {
-          "name": "name",
-          "type": "VARCHAR",
-          "constraints": []
-        }
-      ],
-      "metadata": {
-        "database": "postgres",
         "schema": "\"public\""
       }
     }

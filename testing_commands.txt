@@ -1,4 +1,12 @@
-CREATE TABLE best @mongo (id INT primaryKey, name VARCHAR) WITH (schema = "public")
-
+CREATE TABLE best @mongo (id INT, course VARCHAR) WITH (schema = "public")
+INSERT INTO best @mongo (id, course) VALUES (1, 'CSCI 550')
+INSERT INTO best (id, course) VALUES (2, 'CSCI 550')
+INSERT INTO best (id, course) VALUES (3, 'CSCI 550')
+INSERT INTO best (id, course) VALUES (1, 'CSCI 599')
 
 CREATE TABLE best @postgres (id INT primaryKey, name VARCHAR) WITH (schema = "public")
+CREATE TABLE test_table @postgres (id INT primaryKey, name VARCHAR) WITH (schema = "public")
+INSERT INTO best (id, name) VALUES (1, 'Arihant')
+INSERT INTO best (id, name) VALUES (2, 'Sachin')
+INSERT INTO test_table (id, name) VALUES (1, 'Sachin')
+INSERT INTO test_table (id, name) VALUES (2, 'Shane Warne')

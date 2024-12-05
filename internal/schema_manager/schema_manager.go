@@ -29,6 +29,28 @@ func NewManager() (*Manager, error) {
 	return mgr, nil
 }
 
+func (m *Manager) resolveDatabaseForTable(tableName string) (string, error) {
+	foundDatabases := []string{}
+
+	m.mu.RLock()
+	for dbType, tables := range m.schemas {
+		if _, exists := tables[tableName]; exists {
+			foundDatabases = append(foundDatabases, dbType)
+		}
+	}
+	m.mu.RUnlock()
+
+	if len(foundDatabases) == 0 {
+		return "", fmt.Errorf("table '%s' not found in any database", tableName)
+	}
+
+	if len(foundDatabases) > 1 {
+		return "", fmt.Errorf("table '%s' exists in multiple databases: %v. Please specify the database.", tableName, foundDatabases)
+	}
+
+	return foundDatabases[0], nil // Return the resolved database
+}
+
 // ValidateAndUpdateSchema validates a UQL query and updates the schema if needed.
 // It also transforms the query into an executable form and returns it.
 func (m *Manager) ValidateAndUpdateSchema(query *types.UQLQuery) (*types.UQLQuery, error) {
@@ -73,6 +95,9 @@ func (m *Manager) ValidateAndUpdateSchema(query *types.UQLQuery) (*types.UQLQuer
 
 // ValidateOperation validates a UQL query and returns it if valid.
 func (m *Manager) ValidateOperation(query *types.UQLQuery) (*types.UQLQuery, error) {
+	if query.Conditions == nil {
+		query.Conditions = make(map[string]string)
+	}
 	var err error
 	switch query.Action {
 	case types.ActionCreate:
@@ -146,6 +171,14 @@ func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error)
 
 		// For CREATE TABLE, return the transformed query as it is
 		return query, nil
+	}
+
+	if query.Conditions["database"] == "" {
+		resolvedDatabase, err := m.resolveDatabaseForTable(query.Tablename)
+		if err != nil {
+			return nil, err
+		}
+		query.Conditions["database"] = resolvedDatabase
 	}
 
 	// Fetch table metadata for INSERT and SELECT queries
@@ -227,6 +260,15 @@ func (m *Manager) validateInsert(query *types.UQLQuery) error {
 		return fmt.Errorf("table name is required")
 	}
 
+	if query.Conditions["database"] == "" {
+		resolvedDatabase, err := m.resolveDatabaseForTable(query.Tablename)
+		fmt.Println(resolvedDatabase)
+		if err != nil {
+			return err
+		}
+		query.Conditions["database"] = resolvedDatabase
+	}
+
 	m.mu.RLock()
 	tableMetadata, exists := m.schemas[query.Conditions["database"]][query.Tablename]
 	m.mu.RUnlock()
@@ -263,6 +305,13 @@ func (m *Manager) validateInsert(query *types.UQLQuery) error {
 func (m *Manager) validateSelect(query *types.UQLQuery) error {
 	if query.Tablename == "" {
 		return fmt.Errorf("table name is required")
+	}
+	if query.Conditions["database"] == "" {
+		resolvedDatabase, err := m.resolveDatabaseForTable(query.Tablename)
+		if err != nil {
+			return err
+		}
+		query.Conditions["database"] = resolvedDatabase
 	}
 
 	m.mu.RLock()
