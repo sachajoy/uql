@@ -322,19 +322,20 @@ func (m *Manager) validateSelect(query *types.UQLQuery) error {
 		return fmt.Errorf("table %s does not exist in database %s", query.Tablename, query.Conditions["database"])
 	}
 
-	// If attributes are not specified, select all attributes from the schema
-	if len(query.Attributes) == 0 {
-		query.Attributes = tableMetadata.Attributes
-	}
+    // Handle SELECT *
+    if len(query.Attributes) == 1 && query.Attributes[0].Name == "*" {
+        query.Attributes = tableMetadata.Attributes
+        return nil
+    }
 
-	// Validate that all requested attributes exist in the schema
-	for _, attr := range query.Attributes {
-		if !attributeExists(tableMetadata.Attributes, attr.Name) {
-			return fmt.Errorf("attribute %s does not exist in table %s", attr.Name, query.Tablename)
-		}
-	}
+    // Validate individual columns
+    for _, attr := range query.Attributes {
+        if !attributeExists(tableMetadata.Attributes, attr.Name) {
+            return fmt.Errorf("attribute %s does not exist in table %s", attr.Name, query.Tablename)
+        }
+    }
 
-	return nil
+    return nil
 }
 
 // loadMetadata loads metadata from the metadata.json file
@@ -409,4 +410,15 @@ func validateValueType(value string, expectedType string) error {
 		return fmt.Errorf("expected string literal")
 	}
 	return nil
+}
+
+func (m *Manager) InitializeSchemas() {
+    m.mu.Lock()
+    defer m.mu.Unlock()
+    
+    // Initialize both database types
+    m.schemas = map[string]map[string]types.TableMetadata{
+        "postgres": make(map[string]types.TableMetadata),
+        "mongodb":  make(map[string]types.TableMetadata),
+    }
 }

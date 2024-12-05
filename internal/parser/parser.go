@@ -142,26 +142,35 @@ func parseSelect(query string) (*types.UQLQuery, error) {
 		return nil, fmt.Errorf("invalid SELECT query syntax")
 	}
 
-	columns := strings.Split(strings.TrimSpace(matches[1]), ",")
+	columns := strings.TrimSpace(matches[1])
 	tablename := matches[2]
-	dbType := matches[3] // Optional @db field
+
+	var attributes []types.Attribute
+	if columns == "*" {
+		// Special case for SELECT *
+		attributes = []types.Attribute{{
+			Name: "*",
+			Type: "all",
+		}}
+	} else {
+		// Parse individual column names
+		columnList := strings.Split(columns, ",")
+		for _, col := range columnList {
+			attributes = append(attributes, types.Attribute{
+				Name: strings.TrimSpace(col),
+				Type: "unknown",
+			})
+		}
+	}
 
 	conditions := map[string]string{}
 	if len(matches) > 4 && matches[4] != "" {
 		conditions = parseConditions(matches[4])
 	}
 
-	attributes := []types.Attribute{}
-	for _, col := range columns {
-		attributes = append(attributes, types.Attribute{
-			Name: strings.TrimSpace(col),
-			Type: "unknown", // Placeholder, as type info isn't part of SELECT
-		})
-	}
-
-	// Include the database type in conditions if provided
-	if dbType != "" {
-		conditions["database"] = dbType
+	// Add database type if specified
+	if len(matches) > 3 && matches[3] != "" {
+		conditions["database"] = matches[3]
 	}
 
 	return &types.UQLQuery{

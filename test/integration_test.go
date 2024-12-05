@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 	"uql/internal/database"
 	"uql/internal/executor"
 	"uql/internal/parser"
 	"uql/internal/schema_manager"
+	"uql/internal/types"
 
 	"github.com/stretchr/testify/assert"
 	"go.mongodb.org/mongo-driver/bson"
@@ -27,7 +27,6 @@ func setupTest(t *testing.T) {
     database.ConnectPostgres()
     database.ConnectMongoDB()
     fmt.Println("Database connections initialized")
-    
     cleanupTables(t)
 }
 
@@ -51,22 +50,30 @@ func cleanupTables(t *testing.T) {
     }
 }
 
-// PostgreSQL Tests
 func TestPostgresOperations(t *testing.T) {
     setupTest(t)
     
-    schemaMgr, err := schema_manager.NewManager()
+    // First cleanup any existing metadata.json
+    err := os.Remove("metadata.json")
+    if err != nil && !os.IsNotExist(err) {
+        t.Fatalf("Failed to remove existing metadata.json: %v", err)
+    }
+    
+    manager, err := schema_manager.NewManager()
     assert.NoError(t, err, "Failed to initialize schema manager")
+
+    // Initialize the schemas map
+    manager.InitializeSchemas()
 
     testCases := []struct {
         description string
         query       string
         expectError bool
-        verify      func(t *testing.T) // Optional verification function
+        verify      func(t *testing.T)
     }{
         {
-            description: "Create test_users table",
-            query: `CREATE TABLE test_users @postgres (
+            description: "Create users table",
+            query: `CREATE TABLE users @postgres (
                 id INT primaryKey,
                 name VARCHAR,
                 email VARCHAR
@@ -75,44 +82,72 @@ func TestPostgresOperations(t *testing.T) {
         },
         {
             description: "Insert first user",
-            query: `INSERT INTO test_users (id, name, email) VALUES (1, 'John Doe', 'john@test.com')`,
+            query: `INSERT INTO users (id, name, email) VALUES (1, 'Dataman', 'dataman@test.com')`,
             expectError: false,
             verify: func(t *testing.T) {
-                count := QueryDataInsert(t, "SELECT * FROM test_users")
-                assert.Equal(t, 1, count, "Expected one row in test_users")
+                count := QueryDataInsert(t, "SELECT * FROM users")
+                assert.Equal(t, 1, count, "Expected one row in users")
             },
         },
         {
             description: "Insert second user",
-            query: `INSERT INTO test_users (id, name, email) VALUES (2, 'Jane Smith', 'jane@test.com')`,
+            query: `INSERT INTO users (id, name, email) VALUES (2, 'Datalia', 'datalia@test.com')`,
             expectError: false,
             verify: func(t *testing.T) {
-                count := QueryDataInsert(t, "SELECT * FROM test_users")
-                assert.Equal(t, 2, count, "Expected two rows in test_users")
+                count := QueryDataInsert(t, "SELECT * FROM users")
+                assert.Equal(t, 2, count, "Expected two rows in users")
             },
         },
         {
-            description: "Select specific user",
-            query: `SELECT * FROM test_users @postgres WHERE id = 1`,
+            description: "Select all users",
+            query: `SELECT * FROM users @postgres`,
+            expectError: false,
+        },
+        {
+            description: "Select with condition",
+            query: `SELECT * FROM users @postgres WHERE id = 1`,
             expectError: false,
             verify: func(t *testing.T) {
-                count := QueryData(t, "SELECT * FROM test_users WHERE id = 1")
+                count := QueryData(t, "SELECT * FROM users WHERE id = 1")
                 assert.Equal(t, 1, count, "Expected one matching row")
             },
         },
+        {
+            description: "Invalid column select",
+            query: `SELECT nonexistent FROM users @postgres`,
+            expectError: true,
+        },
+        {
+            description: "Invalid table select",
+            query: `SELECT * FROM nonexistent_table @postgres`,
+            expectError: true,
+        },
+        // {
+        //     description: "Update with UQL syntax",
+        //     query: `UPDATE users @postgres SET name = 'Newdataman' WHERE id = '1'`,
+        //     expectError: false,
+        // },
+        // {
+        //     description: "Select after update",
+        //     query: `SELECT * FROM users @postgres`,
+        //     expectError: false,
+        // },
     }
 
     for _, tc := range testCases {
         t.Run(tc.description, func(t *testing.T) {
             parsedQuery, err := parser.ParseUQL(tc.query)
             if tc.expectError {
-                assert.Error(t, err)
+                if err == nil {
+                    _, err = manager.ValidateAndUpdateSchema(parsedQuery)
+                }
+                assert.Error(t, err, "Expected error for query: "+tc.query)
                 return
             }
             
             assert.NoError(t, err, "Failed to parse query")
-            
-            validatedQuery, err := schemaMgr.ValidateAndUpdateSchema(parsedQuery)
+
+            validatedQuery, err := manager.ValidateAndUpdateSchema(parsedQuery)
             assert.NoError(t, err, "Failed to validate query")
             
             err = executor.ExecuteQuery(validatedQuery)
@@ -125,11 +160,10 @@ func TestPostgresOperations(t *testing.T) {
     }
 }
 
-// MongoDB Tests
 func TestMongoOperations(t *testing.T) {
     setupTest(t)
     
-    schemaMgr, err := schema_manager.NewManager()
+    manager, err := schema_manager.NewManager()
     assert.NoError(t, err, "Failed to initialize schema manager")
 
     testCases := []struct {
@@ -139,46 +173,55 @@ func TestMongoOperations(t *testing.T) {
         verify      func(t *testing.T)
     }{
         {
-            description: "Create collection",
-            query: `CREATE TABLE test_users @mongodb (
+            description: "Create users collection",
+            query: `CREATE TABLE mongo_test @mongo (
                 id STRING indexBy,
-                name STRING,
-                age INT
+                username STRING,
+                email STRING
             ) WITH (
-                database = "mongodb",
-                collection = "test_users"
+                database = "your_database"
             )`,
             expectError: false,
         },
         {
-            description: "Insert first document",
-            query: `INSERT INTO test_users (id, name, age) VALUES ("1", "John Doe", 30)`,
+            description: "Insert first user",
+            query: `INSERT INTO mongo_test (id, username, email) VALUES ('1', 'dataman_doe', 'dataman@test.com')`,
             expectError: false,
             verify: func(t *testing.T) {
-                count, err := CountMongoDocuments("test_users")
+                count, err := CountMongoDocuments("mongo_test")
                 assert.NoError(t, err)
                 assert.Equal(t, 1, count, "Expected one document")
             },
         },
         {
-            description: "Insert second document",
-            query: `INSERT INTO test_users (id, name, age) VALUES ("2", "Jane Smith", 25)`,
+            description: "Insert second user",
+            query: `INSERT INTO mongo_test (id, username, email) VALUES ('2', 'datalia_doe', 'datalia@test.com')`,
             expectError: false,
             verify: func(t *testing.T) {
-                count, err := CountMongoDocuments("test_users")
+                count, err := CountMongoDocuments("mongo_test")
                 assert.NoError(t, err)
                 assert.Equal(t, 2, count, "Expected two documents")
             },
         },
         {
-            description: "Select specific document",
-            query: `SELECT * FROM test_users @mongodb WHERE id = "1"`,
+            description: "Select all users",
+            query: `SELECT * FROM mongo_test @mongo`,
+            expectError: false,
+        },
+        {
+            description: "Select with condition",
+            query: `SELECT * FROM mongo_test @mongo WHERE id = '1'`,
             expectError: false,
             verify: func(t *testing.T) {
-                count, err := CountMongoDocumentsWithFilter("test_users", bson.M{"id": "1"})
+                count, err := CountMongoDocumentsWithFilter("mongo_test", bson.M{"id": "1"})
                 assert.NoError(t, err)
                 assert.Equal(t, 1, count, "Expected one matching document")
             },
+        },
+        {
+            description: "Invalid field select",
+            query: `SELECT nonexistent FROM mongo_test @mongo`,
+            expectError: true,
         },
     }
 
@@ -186,17 +229,22 @@ func TestMongoOperations(t *testing.T) {
         t.Run(tc.description, func(t *testing.T) {
             parsedQuery, err := parser.ParseUQL(tc.query)
             if tc.expectError {
-                assert.Error(t, err)
+                if err == nil {
+                    _, err = manager.ValidateAndUpdateSchema(parsedQuery)
+                }
+                assert.Error(t, err, "Expected error for query: "+tc.query)
                 return
             }
             
             assert.NoError(t, err, "Failed to parse query")
             
-            if strings.Contains(tc.query, "@mongodb") {
-                parsedQuery.Conditions = map[string]string{"database": "mongodb"}
+            // Add database info to all queries
+            if parsedQuery.Conditions == nil {
+                parsedQuery.Conditions = make(map[string]string)
             }
+            parsedQuery.Conditions["database"] = types.DBTypeMongoDB
             
-            validatedQuery, err := schemaMgr.ValidateAndUpdateSchema(parsedQuery)
+            validatedQuery, err := manager.ValidateAndUpdateSchema(parsedQuery)
             assert.NoError(t, err, "Failed to validate query")
             
             err = executor.ExecuteQuery(validatedQuery)
@@ -231,11 +279,12 @@ func DropTableIfExists(tablename string) error {
     return nil
 }
 
+// Update MongoDB helper functions to use your_database
 func DropMongoCollectionIfExists(collectionName string) error {
     ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
     defer cancel()
 
-    err := database.MongoDB.Database("mongodb").Collection(collectionName).Drop(ctx)
+    err := database.MongoDB.Database("your_database").Collection(collectionName).Drop(ctx)
     if err != nil && err != mongo.ErrNilDocument {
         return err
     }
@@ -246,7 +295,7 @@ func CountMongoDocuments(collectionName string) (int, error) {
     ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
     defer cancel()
 
-    count, err := database.MongoDB.Database("mongodb").Collection(collectionName).CountDocuments(ctx, bson.M{})
+    count, err := database.MongoDB.Database("your_database").Collection(collectionName).CountDocuments(ctx, bson.M{})
     return int(count), err
 }
 
@@ -254,7 +303,7 @@ func CountMongoDocumentsWithFilter(collectionName string, filter bson.M) (int, e
     ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
     defer cancel()
 
-    count, err := database.MongoDB.Database("mongodb").Collection(collectionName).CountDocuments(ctx, filter)
+    count, err := database.MongoDB.Database("your_database").Collection(collectionName).CountDocuments(ctx, filter)
     return int(count), err
 }
 
