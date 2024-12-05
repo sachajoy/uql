@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,8 @@ import (
 type FinalMetrics struct {
    InsertTime    time.Duration
    SelectTime    time.Duration 
-   MemoryUsed    uint64
+   InsertMemory  uint64  // Add these
+    SelectMemory  uint64  // Add these
    SuccessRate   float64
 }
 
@@ -34,6 +36,7 @@ func BenchmarkDatabases(b *testing.B) {
    ctx := context.Background()
    manager, _ := schema_manager.NewManager()
    metrics := make(map[string]*FinalMetrics)
+   
    recordCount := 5000
 
    tests := []struct {
@@ -110,37 +113,46 @@ func BenchmarkDatabases(b *testing.B) {
        },
    }
 
-   // Run benchmarks
    for _, tt := range tests {
-       metrics[tt.name] = &FinalMetrics{}
-       
-       // Setup fresh schema
-       setupSchemas(b, ctx, manager)
-       
-       start := time.Now()
-       successCount := 0
+	metrics[tt.name] = &FinalMetrics{}
+	setupSchemas(b, ctx, manager)
+	
+	var m runtime.MemStats
+	successCount := 0
 
-       // Insert benchmark
-       for i := 0; i < recordCount; i++ {
-           if err := tt.insert(i); err == nil {
-               successCount++
-           }
-       }
-       metrics[tt.name].InsertTime = time.Since(start)
+	// Insert benchmark
+	runtime.ReadMemStats(&m)
+	startMem := m.Alloc
+	start := time.Now()
 
-       // Select benchmark
-       start = time.Now()
-       if err := tt.select_(); err == nil {
-           successCount++
-       }
-       metrics[tt.name].SelectTime = time.Since(start)
-       metrics[tt.name].SuccessRate = float64(successCount) / float64(recordCount+1) * 100
+	for i := 0; i < recordCount; i++ {
+		if err := tt.insert(i); err == nil {
+			successCount++
+		}
+	}
+	metrics[tt.name].InsertTime = time.Since(start)
+	
+	runtime.ReadMemStats(&m)
+	metrics[tt.name].InsertMemory = m.Alloc - startMem
 
-       // Cleanup
-       cleanupSchemas(ctx)
-   }
+	// Select benchmark
+	runtime.ReadMemStats(&m)
+	startMem = m.Alloc
+	start = time.Now()
 
-   printResults(metrics, recordCount)
+	if err := tt.select_(); err == nil {
+		successCount++
+	}
+	metrics[tt.name].SelectTime = time.Since(start)
+	
+	runtime.ReadMemStats(&m)
+	metrics[tt.name].SelectMemory = m.Alloc - startMem
+	
+	metrics[tt.name].SuccessRate = float64(successCount) / float64(recordCount+1) * 100
+	cleanupSchemas(ctx)
+}
+
+printResults(metrics, recordCount)
 }
 
 func setupSchemas(b *testing.B, ctx context.Context, manager *schema_manager.Manager) {
@@ -168,17 +180,20 @@ func cleanupSchemas(ctx context.Context) {
 }
 
 func printResults(metrics map[string]*FinalMetrics, recordCount int) {
-   fmt.Printf("\n=== BENCHMARK RESULTS (%d records) ===\n", recordCount)
-   fmt.Printf("%-15s %-12s %-12s %-10s\n", "Database", "Insert", "Select", "Success")
-   fmt.Println(strings.Repeat("-", 60))
-
-   for name, m := range metrics {
-       fmt.Printf("%-15s %-12s %-12s %-10.1f%%\n",
-           name,
-           m.InsertTime.Round(time.Millisecond),
-           m.SelectTime.Round(time.Millisecond),
-           m.SuccessRate)
-   }
+	fmt.Printf("\n=== BENCHMARK RESULTS (%d records) ===\n", recordCount)
+	fmt.Printf("%-15s %-12s %-12s %-12s %-12s %-10s\n", 
+		"Database", "Insert", "Select", "InsertMem", "SelectMem", "Success")
+	fmt.Println(strings.Repeat("-", 75))
+ 
+	for name, m := range metrics {
+		fmt.Printf("%-15s %-12s %-12s %-12.2f %-12.2f %-10.1f%%\n",
+			name,
+			m.InsertTime.Round(time.Millisecond),
+			m.SelectTime.Round(time.Millisecond),
+			float64(m.InsertMemory)/1024/1024,
+			float64(m.SelectMemory)/1024/1024,
+			m.SuccessRate)
+	}
 }
 
 func validatePostgresInsert(ctx context.Context, i int) bool {
