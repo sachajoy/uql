@@ -29,7 +29,6 @@ func ParseUQL(query string) (*types.UQLQuery, error) {
 }
 
 // parseAttributes parses the attribute definitions inside parentheses.
-// parseAttributes parses the attribute definitions inside parentheses.
 func parseAttributes(attributeStr string) ([]types.Attribute, error) {
 	attributes := []types.Attribute{}
 	attributeParts := strings.Split(attributeStr, ",")
@@ -135,7 +134,7 @@ func parseCreateDBOrCollection(query string) (*types.UQLQuery, error) {
 
 // parseSelect parses a SELECT query and returns a UQLQuery struct.
 func parseSelect(query string) (*types.UQLQuery, error) {
-	regex := `(?i)SELECT\s+(.+)\s+FROM\s+(\w+)\s*(?:WHERE\s+(.+))?`
+	regex := `(?i)SELECT\s+(.+)\s+FROM\s+(\w+)\s*(?:@(\w+))?\s*(?:WHERE\s+(.+))?`
 	re := regexp.MustCompile(regex)
 	matches := re.FindStringSubmatch(query)
 
@@ -145,10 +144,11 @@ func parseSelect(query string) (*types.UQLQuery, error) {
 
 	columns := strings.Split(strings.TrimSpace(matches[1]), ",")
 	tablename := matches[2]
+	dbType := matches[3] // Optional @db field
 
 	conditions := map[string]string{}
-	if len(matches) > 3 && matches[3] != "" {
-		conditions = parseConditions(matches[3])
+	if len(matches) > 4 && matches[4] != "" {
+		conditions = parseConditions(matches[4])
 	}
 
 	attributes := []types.Attribute{}
@@ -157,6 +157,11 @@ func parseSelect(query string) (*types.UQLQuery, error) {
 			Name: strings.TrimSpace(col),
 			Type: "unknown", // Placeholder, as type info isn't part of SELECT
 		})
+	}
+
+	// Include the database type in conditions if provided
+	if dbType != "" {
+		conditions["database"] = dbType
 	}
 
 	return &types.UQLQuery{
@@ -169,7 +174,6 @@ func parseSelect(query string) (*types.UQLQuery, error) {
 
 // parseInsert parses an INSERT query and returns a UQLQuery struct.
 func parseInsert(query string) (*types.UQLQuery, error) {
-	// Updated regex to capture optional @db
 	regex := `(?i)INSERT INTO\s+(\w+)\s*(?:@(\w+))?\s*\(([^)]+)\)\s+VALUES\s*\(([^)]+)\)`
 	re := regexp.MustCompile(regex)
 	matches := re.FindStringSubmatch(query)
