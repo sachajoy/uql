@@ -1,0 +1,36 @@
+Database,Operation,AvgLatency(ms),SuccessRate(%),MemoryUsed(MB),CPUUsage(%)
+UQL Postgres,Create Table,2.99,100.00,0.07,0.00
+UQL Postgres,Create Table,0.00,0.00,2.93,0.25
+UQL Postgres,Create Table,0.00,0.00,1.99,0.50
+UQL Postgres,Bulk Insert,19.53,100.00,1.40,0.00
+UQL Postgres,Bulk Insert,0.00,0.00,0.86,0.00
+UQL Postgres,Bulk Insert,0.00,0.00,2.52,0.25
+UQL Postgres,Bulk Insert,0.00,0.00,1.99,0.00
+UQL Postgres,Select,115.83,100.00,0.30,0.00
+UQL Postgres,Select,120.13,100.00,1.45,0.00
+UQL MongoDB,Create Collection,8.95,100.00,0.08,0.00
+UQL MongoDB,Create Collection,0.00,0.00,1.69,0.00
+UQL MongoDB,Create Collection,0.00,0.00,2.00,0.00
+UQL MongoDB,Create Collection,0.00,0.00,0.44,0.00
+UQL MongoDB,Bulk Insert,21.76,100.00,1.94,0.00
+UQL MongoDB,Bulk Insert,21.42,100.00,0.72,0.00
+UQL MongoDB,Select,8867.31,100.00,2.20,8.25
+Native Postgres,Create Table,5.59,100.00,0.00,0.00
+Native Postgres,Create Table,0.04,100.00,0.04,0.00
+Native Postgres,Create Table,0.07,100.00,1.39,0.00
+Native Postgres,Create Table,0.07,100.00,2.04,0.00
+Native Postgres,Bulk Insert,95.71,100.00,0.02,0.00
+Native Postgres,Bulk Insert,0.00,0.00,0.01,0.00
+Native Postgres,Bulk Insert,0.00,0.00,1.26,0.00
+Native Postgres,Bulk Insert,0.00,0.00,0.44,0.00
+Native Postgres,Select,8.34,100.00,0.14,0.00
+Native Postgres,Select,7.40,100.00,1.32,0.00
+Native Postgres,Select,7.68,100.00,0.11,0.25
+Native MongoDB,Create Collection,4.74,100.00,0.01,0.00
+Native MongoDB,Create Collection,0.00,0.00,0.48,0.00
+Native MongoDB,Create Collection,0.00,0.00,1.65,0.00
+Native MongoDB,Bulk Insert,10.50,100.00,0.44,0.00
+Native MongoDB,Bulk Insert,9.90,100.00,1.45,0.00
+Native MongoDB,Bulk Insert,9.82,100.00,0.33,0.00
+Native MongoDB,Select,13.23,100.00,0.83,0.00
+Native MongoDB,Select,12.47,100.00,1.96,0.00
