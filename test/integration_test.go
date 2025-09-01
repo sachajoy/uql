@@ -99,13 +99,22 @@ func TestPostgresOperations(t *testing.T) {
             },
         },
         {
+            description: "Insert second user",
+            query: `INSERT INTO users (id, name, email) VALUES (10, 'harry Potter', 'hpotter@hogwarts.com')`,
+            expectError: false,
+            verify: func(t *testing.T) {
+                count := QueryDataInsert(t, "SELECT * FROM users")
+                assert.Equal(t, 3, count, "Expected three rows in users")
+            },
+        },
+        {
             description: "Select all users",
-            query: `SELECT * FROM users @postgres`,
+            query: `SELECT * FROM users`,
             expectError: false,
         },
         {
             description: "Select with condition",
-            query: `SELECT * FROM users @postgres WHERE id = 1`,
+            query: `SELECT * FROM users WHERE id = 1`,
             expectError: false,
             verify: func(t *testing.T) {
                 count := QueryData(t, "SELECT * FROM users WHERE id = 1")
@@ -113,13 +122,22 @@ func TestPostgresOperations(t *testing.T) {
             },
         },
         {
+            description: "Select with condition",
+            query: `SELECT * FROM users WHERE id = 10`,
+            expectError: false,
+            verify: func(t *testing.T) {
+                count := QueryData(t, "SELECT * FROM users WHERE id = 10")
+                assert.Equal(t, 1, count, "Expected one matching row")
+            },
+        },
+        {
             description: "Invalid column select",
-            query: `SELECT nonexistent FROM users @postgres`,
+            query: `SELECT nonexistent FROM users`,
             expectError: true,
         },
         {
             description: "Invalid table select",
-            query: `SELECT * FROM nonexistent_table @postgres`,
+            query: `SELECT * FROM nonexistent_table`,
             expectError: true,
         },
         // {
@@ -206,12 +224,12 @@ func TestMongoOperations(t *testing.T) {
         },
         {
             description: "Select all users",
-            query: `SELECT * FROM mongo_test @mongo`,
+            query: `SELECT * FROM mongo_test`,
             expectError: false,
         },
         {
             description: "Select with condition",
-            query: `SELECT * FROM mongo_test @mongo WHERE id = '1'`,
+            query: `SELECT * FROM mongo_test WHERE id = '1'`,
             expectError: false,
             verify: func(t *testing.T) {
                 count, err := CountMongoDocumentsWithFilter("mongo_test", bson.M{"id": "1"})
@@ -221,7 +239,7 @@ func TestMongoOperations(t *testing.T) {
         },
         {
             description: "Invalid field select",
-            query: `SELECT nonexistent FROM mongo_test @mongo`,
+            query: `SELECT nonexistent FROM mongo_test`,
             expectError: true,
         },
     }
