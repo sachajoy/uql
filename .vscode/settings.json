@@ -17,7 +17,8 @@
                         "name": "ADS Project",
                         "group": "ADS",
                         "database": "your_database",
-                        "username": "user"
+                        "username": "user",
+                        "password": "password"
                 }
         ]
 }

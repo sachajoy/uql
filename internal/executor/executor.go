@@ -172,7 +172,7 @@ func executeInsertPostgres(query *types.UQLQuery) error {
 
 // MongoDB-specific insert function
 func executeInsertMongo(query *types.UQLQuery) error {
-    fmt.Printf("Executing MongoDB Insert: %v\n", query)
+//     fmt.Printf("Executing MongoDB Insert: %v\n", query)
     collection := database.MongoDB.Database("your_database").Collection(query.Tablename) // Placeholder for database name
 
     // Prepare the document to insert
@@ -223,7 +223,7 @@ func executeSelectPostgres(query *types.UQLQuery) error {
 	}
 
 	// Print the constructed query
-	fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
+	// fmt.Printf("Executing PostgreSQL Query: %s\n", queryStr)
 
 	rows, err := database.PostgresDB.Query(context.Background(), queryStr)
 	if err != nil {

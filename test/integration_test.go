@@ -195,7 +195,8 @@ func TestMongoOperations(t *testing.T) {
         },
         {
             description: "Insert second user",
-            query: `INSERT INTO mongo_test (id, username, email) VALUES ('2', 'datalia_doe', 'datalia@test.com')`,
+            query: `INSERT INTO wq
+            , email) VALUES ('2', 'datalia_doe', 'datalia@test.com')`,
             expectError: false,
             verify: func(t *testing.T) {
                 count, err := CountMongoDocuments("mongo_test")

@@ -1,16 +1,16 @@
 {
   "mongo": {
-    "best": {
-      "name": "best",
+    "students": {
+      "name": "students",
       "attributes": [
         {
-          "name": "id",
+          "name": "student_id",
           "type": "INT",
           "constraints": []
         },
         {
-          "name": "course",
-          "type": "VARCHAR",
+          "name": "course_name",
+          "type": "OBJECT",
           "constraints": []
         }
       ],
@@ -19,8 +19,8 @@
         "schema": "\"public\""
       }
     },
-    "test_test": {
-      "name": "test_test",
+    "test_mongo": {
+      "name": "test_mongo",
       "attributes": [
         {
           "name": "id",
@@ -28,7 +28,7 @@
           "constraints": []
         },
         {
-          "name": "course",
+          "name": "test",
           "type": "OBJECT",
           "constraints": []
         }
@@ -40,18 +40,19 @@
     }
   },
   "postgres": {
-    "test_table": {
-      "name": "test_table",
+    "students": {
+      "name": "students",
       "attributes": [
         {
-          "name": "id",
+          "name": "student_id",
           "type": "INT",
           "constraints": [
-            "PRIMARY KEY"
+            "PRIMARY",
+            "KEY"
           ]
         },
         {
-          "name": "name",
+          "name": "student_name",
           "type": "VARCHAR",
           "constraints": []
         }

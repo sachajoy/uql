@@ -16,6 +16,7 @@ func main() {
 	database.ConnectPostgres()
 	database.ConnectMongoDB()
 
+
 	fmt.Println("Welcome to the UQL Command-Line Tool!")
 	fmt.Println("Enter your UQL query or type 'exit' to quit.")
 

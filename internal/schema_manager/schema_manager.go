@@ -142,7 +142,7 @@ func (m *Manager) transformQuery(query *types.UQLQuery) (*types.UQLQuery, error)
 		for i, attr := range query.Attributes {
 			transformedConstraints := []string{}
 			for _, constraint := range attr.Constraints {
-				fmt.Printf("Constraint: %s\n", constraint)
+				// fmt.Printf("Constraint: %s\n", constraint)
 				switch dbType {
 				case types.DBTypePostgres:
 					// Convert constraints to Postgres compatible format
